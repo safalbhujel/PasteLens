@@ -1,0 +1,332 @@
+﻿import { test, expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+const svg =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><path fill="#f00" d="M0 0h40v60H0z"/><path fill="#00f" d="M40 0h40v60H40z"/></svg>';
+const fixture = {
+  name: "colors.svg",
+  mimeType: "image/svg+xml",
+  buffer: Buffer.from(svg),
+};
+async function open(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("Image files", { exact: true }).setInputFiles(fixture);
+  await expect(page.getByTestId("viewport")).toBeVisible();
+}
+async function viewPoint(page: Page, x: number, y: number) {
+  const node = page.getByTestId("viewport"),
+    box = await node.boundingBox(),
+    attrs = await node.evaluate((el) => [
+      Number(el.dataset.originX),
+      Number(el.dataset.originY),
+      Number(el.dataset.zoom),
+    ]);
+  if (!box) throw new Error("No workspace bounds");
+  return {
+    x: box.x + attrs[0] + x * attrs[2],
+    y: box.y + attrs[1] + y * attrs[2],
+  };
+}
+async function draw(page: Page, x: number, y: number, x2: number, y2: number) {
+  const a = await viewPoint(page, x, y),
+    b = await viewPoint(page, x2, y2);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 5 });
+  await page.mouse.up();
+}
+async function exportPNG(page: Page) {
+  await page.getByRole("button", { name: "Export image", exact: true }).click();
+  const result = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const download = await result,
+    path = await download.path();
+  if (!path) throw new Error("No download path");
+  const bytes = await readFile(path);
+  expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  return page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + base64;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(image, 0, 0);
+    return {
+      width: image.width,
+      height: image.height,
+      left: [...ctx.getImageData(1, 1, 1, 1).data],
+      right: [
+        ...ctx.getImageData(image.width - 2, image.height - 2, 1, 1).data,
+      ],
+    };
+  }, bytes.toString("base64"));
+}
+test("empty workspace, local sample, light theme and URL validation", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Paste. Zoom. Edit." }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Switch to light theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Open from URL" }).click();
+  await page.getByLabel("Image URL", { exact: true }).fill("file:///test.png");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Open image", exact: true })
+    .click();
+  await expect(
+    page.getByText("Enter an HTTP, HTTPS or image data URL."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Try a sample image" }).click();
+  await expect(
+    page.getByRole("button", { name: "Switch to Alpine Lake.webp" }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+test("cursor zoom, panning, precise crop, rotate, flip, undo and full-size PNG pixels", async ({
+  page,
+}) => {
+  await open(page);
+  const stage = page.getByTestId("viewport"),
+    point = await viewPoint(page, 15, 16);
+  await page.mouse.move(point.x, point.y);
+  const before = await stage.evaluate((el) => ({
+    x: Number(el.dataset.originX),
+    z: Number(el.dataset.zoom),
+  }));
+  await page.mouse.wheel(0, -280);
+  await expect
+    .poll(() => stage.getAttribute("data-zoom"))
+    .not.toBe(String(before.z));
+  const fixed = await viewPoint(page, 15, 16);
+  expect(Math.abs(fixed.x - point.x)).toBeLessThan(1);
+  expect(Math.abs(fixed.y - point.y)).toBeLessThan(1);
+  await draw(page, 15, 16, 24, 21);
+  const moved = await viewPoint(page, 15, 16);
+  expect(moved.x).toBeGreaterThan(fixed.x + 6);
+  await page.getByRole("button", { name: "Crop tool" }).click();
+  await page.getByLabel("Crop width").fill("60");
+  await page.getByLabel("Crop height").fill("40");
+  await page.getByRole("button", { name: "Apply crop" }).click();
+  await page.getByRole("button", { name: "Transform tool" }).click();
+  await page.getByRole("button", { name: "90°", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Flip vertical", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  const out = await exportPNG(page);
+  expect(out).toEqual({
+    width: 40,
+    height: 60,
+    left: [0, 0, 255, 255],
+    right: [255, 0, 0, 255],
+  });
+});
+test("adjustments, all filter previews, annotation, redaction and layers", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await open(page);
+  await page.getByRole("button", { name: "Adjust tool" }).click();
+  await page.getByRole("slider", { name: "Brightness", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByRole("button", { name: "Undo", exact: true }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Filters tool" }).click();
+  await expect(page.locator(".filter-grid img")).toHaveCount(21);
+  await page.getByRole("button", { name: "Grayscale", exact: true }).click();
+  await page.getByRole("button", { name: "Brush tool" }).click();
+  await draw(page, 35, 25, 48, 32);
+  await page.getByRole("button", { name: "Text tool" }).click();
+  await page.getByLabel("Text content").fill("A");
+  const point = await viewPoint(page, 4, 4);
+  await page.mouse.click(point.x, point.y);
+  await page.getByRole("button", { name: "Shapes tool" }).click();
+  await draw(page, 45, 8, 61, 20);
+  await page.getByRole("button", { name: "Redact tool" }).click();
+  await draw(page, 0, 0, 12, 12);
+  await page.getByRole("button", { name: "Layers", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "redact", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "text", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "brush", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Duplicate layer", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "brush", exact: true }),
+  ).toHaveCount(2);
+  await page
+    .getByRole("button", { name: "Hide layer", exact: true })
+    .first()
+    .click();
+  const out = await exportPNG(page);
+  expect(out.left).toEqual([17, 17, 20, 255]);
+  expect(out.right[0]).toBe(out.right[2]);
+  expect(errors).toEqual([]);
+});
+test("drop, paste event, clipboard read/write and independent documents", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page);
+  await page.locator("main").evaluate((node, svg) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(
+      new File([svg], "dropped.svg", { type: "image/svg+xml" }),
+    );
+    node.dispatchEvent(
+      new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }),
+    );
+  }, svg);
+  await expect(
+    page.getByRole("button", { name: "Switch to dropped.svg" }),
+  ).toBeVisible();
+  await page.evaluate((svg) => {
+    const data = new DataTransfer();
+    data.items.add(new File([svg], "copied.svg", { type: "image/svg+xml" }));
+    document.body.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, svg);
+  await expect(
+    page.getByRole("button", { name: /Switch to Clipboard/ }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Copy edited image", exact: true })
+    .click();
+  await expect(page.getByText("Edited image copied.")).toBeVisible();
+  await page.getByRole("button", { name: "Paste from clipboard" }).click();
+  await expect(
+    page.getByRole("button", { name: /Switch to Clipboard/ }),
+  ).toHaveCount(2);
+  await page.keyboard.press("Control+v");
+  await expect(
+    page.getByRole("button", { name: /Switch to Clipboard/ }),
+  ).toHaveCount(3);
+  await page.getByRole("button", { name: "Switch to colors.svg" }).click();
+  await expect(
+    page.getByRole("button", { name: "Undo", exact: true }),
+  ).toBeDisabled();
+});
+test("resize, project round trip, zoom independence and compressed output", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByRole("button", { name: "Resize tool" }).click();
+  await page.getByLabel("Width", { exact: true }).fill("40");
+  await page.getByRole("button", { name: "Apply resize" }).click();
+  const emitted = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export image", exact: true }).click();
+  await page.getByRole("button", { name: "Save project", exact: true }).click();
+  const project = await emitted,
+    projectPath = await project.path();
+  if (!projectPath) throw new Error("No project path");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page
+    .getByLabel("Image files", { exact: true })
+    .setInputFiles({
+      name: "saved.pastelens",
+      mimeType: "application/zip",
+      buffer: await readFile(projectPath),
+    });
+  await expect(
+    page.getByRole("button", { name: "Switch to colors.svg" }),
+  ).toHaveCount(2);
+  await page.getByRole("button", { name: "Export image", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Format", exact: true })
+    .selectOption("image/jpeg");
+  await page.getByLabel("Quality value").fill("65");
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const output = await pending,
+    path = await output.path();
+  if (!path) throw new Error("No JPEG path");
+  const bytes = await readFile(path);
+  expect(bytes.subarray(0, 3).toString("hex")).toBe("ffd8ff");
+  const size = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = "data:image/jpeg;base64," + data;
+    await image.decode();
+    return [image.width, image.height];
+  }, bytes.toString("base64"));
+  expect(size).toEqual([40, 30]);
+});
+test("mobile layout and recoverable offline session", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await page.getByRole("button", { name: "Toggle inspector" }).click();
+  await expect(
+    page.getByRole("complementary", { name: "Inspector" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Settings…" }).click();
+  await page.getByLabel("Restore open images after reload").check();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const request = indexedDB.open("PasteLens");
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = reject;
+        });
+        if (!db.objectStoreNames.contains("sessions")) {
+          db.close();
+          return 0;
+        }
+        const count = await new Promise<number>((resolve, reject) => {
+          const req = db
+            .transaction("sessions")
+            .objectStore("sessions")
+            .count();
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = reject;
+        });
+        db.close();
+        return count;
+      }),
+    )
+    .toBe(1);
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
+    )
+    .toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Switch to colors.svg" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("viewport")).toBeVisible();
+});
