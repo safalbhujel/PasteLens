@@ -2,28 +2,6 @@
 
 PasteLens is a local-first clipboard image studio. Paste, drop, or open an image to inspect it, edit it, and export the full-resolution result.
 
-## Run and verify
-
-Use Node.js 22.12+ or a current LTS release.
-
-```sh
-npm install
-npm run dev
-npm run test
-npm run build
-npx playwright install chromium
-npm run test:e2e
-npm run preview
-```
-
-The browser suite launches a production preview and checks clipboard import and output, drag and drop, zoom and pan, editing and history, document switching, exported image pixels, project files, mobile layout, and offline recovery. Set `PLAYWRIGHT_CHANNEL=chrome` or `msedge` to use an already installed browser.
-
-## Deploy
-
-Run `npm run build` and publish the contents of `dist/`. Set the build command to `npm run build` and the publish directory to `dist` on Netlify or Vercel. On GitHub Pages, upload `dist` as the Pages artifact. On InfinityFree, upload its contents to the site's document root. The app uses relative asset URLs for project subpaths.
-
-HTTPS or localhost is required for service workers and clipboard APIs. After the service worker caches the app, the editor and bundled sample are available offline. When the browser offers PWA installation, an install action appears in Settings. [Vite static deployment guide](https://vite.dev/guide/static-deploy.html)
-
 ## Keyboard shortcuts
 
 Use Command in place of Ctrl on macOS. Search the built-in guide with `?` or open the command palette with Ctrl+K.
