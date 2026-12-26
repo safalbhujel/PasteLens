@@ -32,6 +32,3 @@ Use Command in place of Ctrl on macOS. Search the built-in guide with `?` or ope
 - The browser suite covers Chromium desktop and mobile-sized layouts. System-level PWA installation is browser-controlled. Safari and Firefox require independent validation for their clipboard dialogs and touch behavior.
 - The current editor provides affine transforms, a basic layer tree, system-font text, resolution and quality controls, gradient framing, collage grids, and batch ZIP output. Drag-corner perspective correction, arbitrary editable collage layouts, image/tiled watermark presets, advanced layer alignment and distribution, live RGB histograms, per-job batch retry, and local OCR or background-removal models are outside the current implementation. Layer selection uses Fabric.js handles on a Canvas-rendered composition. Embedded metadata inspection covers common EXIF markers and color profile presence, with fuller metadata support left open.
 
-## Assets
-
-The original PasteLens logo and empty-state illustration are SVG. The offline sample, `public/alpine-lake.webp`, was created with built-in ImageGen. The prompt requested a photorealistic Dolomites lake with a limestone peak, teal reflections, two wooden rowboats, and quiet early morning light.
