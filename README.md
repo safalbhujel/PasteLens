@@ -1,34 +1,65 @@
-﻿# PasteLens
+﻿<div align="center">
+  <a href="https://pastelens.vercel.app/">
+    <img src="./design/readme-banner.svg" width="880" alt="PasteLens, clipboard image studio">
+  </a>
 
-PasteLens is a local-first clipboard image studio. Paste, drop, or open an image to inspect it, edit it, and export the full-resolution result.
+  <h1>PasteLens</h1>
+  <p><strong>Paste. Zoom. Edit.</strong></p>
+  <p>A local-first image studio for screenshots, reference images, and quick edits.</p>
+  <p>
+    <a href="https://pastelens.vercel.app/"><strong>Open the live editor</strong></a>
+    · <a href="#use-pastelens">How to use it</a>
+    · <a href="./TECH_STACK.md">Tech stack</a>
+  </p>
+</div>
+
+## Use PasteLens
+
+1. **Bring in an image.** Copy a screenshot and press <kbd>Ctrl</kbd> + <kbd>V</kbd> or <kbd>⌘</kbd> + <kbd>V</kbd>. You can also drop a file, use **Open**, or enter an image URL. The sample image lets you try the tools immediately.
+2. **Inspect and edit.** Scroll to zoom around the pointer. Crop, rotate, resize, adjust colors, or add text, shapes, and redactions as layers. Use **Compare** and **History** to review edits. Drag the left edge of the desktop Inspector to resize it.
+3. **Copy, export, or keep editing later.** Copy the rendered image, download it at the resolution and quality you choose, or save an editable `.pastelens` project.
+
+| If you want to… | Use… |
+| --- | --- |
+| Read a detail in a screenshot | Cursor-centered zoom, the pixel grid, rulers, or the eyedropper |
+| Prepare an image for sharing | Crop, resize, annotation, redaction, and image export |
+| Work through several images | Independent tabs, the thumbnail strip, batch conversion, or stitch and collage |
+| Clear an image from the workspace | Select its tab or thumbnail and press **Backspace**, use the trash button, or choose **Edit → Remove image from workspace** |
+| Reopen an image you just removed | **File → Recent documents** |
 
 ## Keyboard shortcuts
 
-Use Command in place of Ctrl on macOS. Search the built-in guide with `?` or open the command palette with Ctrl+K.
+Use <kbd>⌘</kbd> in place of <kbd>Ctrl</kbd> on macOS.
 
-| Shortcut                        | Action                                              |
-| ------------------------------- | --------------------------------------------------- |
-| Ctrl+V / Ctrl+O                 | Paste or open an image                              |
-| Ctrl+S / Ctrl+Shift+S           | Export an image or save an editable project         |
-| Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y  | Undo or redo                                        |
-| Ctrl+Shift+C                    | Copy the rendered image                             |
-| Ctrl+D / Ctrl+A                 | Duplicate selected layers or select editable layers |
-| Ctrl+G / Ctrl+Shift+G           | Group or ungroup selected layers                    |
-| Ctrl+Page Up / Ctrl+Page Down   | Switch documents                                    |
-| + / − / 0 / 1                   | Zoom in, zoom out, fit, or view at actual size      |
-| Space+drag / middle-button drag | Pan                                                 |
-| H / C / R                       | Move, crop, or transform                            |
-| B / T / I / E                   | Brush, text, eyedropper, or eraser                  |
-| Delete / Esc                    | Delete selected layers or cancel                    |
-| Arrow keys / Shift+arrow        | Move selected layers by 1 or 10 pixels              |
-| F                               | Fullscreen                                          |
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+V / Ctrl+O | Paste or open an image |
+| Ctrl+S / Ctrl+Shift+S | Export an image or save an editable project |
+| Ctrl+Shift+C | Copy the rendered image |
+| Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y | Undo or redo |
+| Ctrl+D / Ctrl+A | Duplicate selected layers or select editable layers |
+| Ctrl+G / Ctrl+Shift+G | Group or ungroup selected layers |
+| Ctrl+Page Up / Ctrl+Page Down | Switch documents |
+| Backspace | Remove the image when its tab or thumbnail is focused, or from the viewport in Move mode when no layer is selected |
+| Backspace / Delete | Delete selected editable layers |
+| + / − / 0 / 1 | Zoom in, zoom out, fit, or view at actual size |
+| Space + drag / middle-button drag | Pan |
+| H / C / R | Move, crop, or transform |
+| B / T / I / E | Brush, text, eyedropper, or eraser |
+| Arrow keys / Shift + arrow | Move selected layers by 1 or 10 pixels |
+| ← / → on the Inspector divider | Widen or narrow the Inspector |
+| Esc / F | Cancel or toggle fullscreen |
+| ? / Ctrl+K | Open keyboard shortcuts or the command palette |
 
-## Browser behavior and limits
+## How it runs
 
-- Paste and clipboard permissions vary by browser. Use the system paste gesture or file picker when the clipboard button is unavailable. HTTP image URLs require cross-origin access from the host. Data URLs work locally.
-- Export offers PNG and the formats the browser can encode, including JPEG, WebP, and AVIF where available. Target sizes are approximate. The editor imports browser-decodable formats, rasterizes sanitized SVGs, and edits the first frame of animated files.
-- Solid redaction replaces pixels in a flattened image export. A `.pastelens` project is a ZIP containing `project.json` and the source asset. It preserves the original image, including information covered by redaction. Re-encoded exports strip source metadata. The export dialog can retain the source file for eligible unedited images.
-- Session recovery is opt-in. It stores open images and edit history in IndexedDB on this device. Private mode disables persistence and clears the recovery list. The recent-closed list is limited to eight documents in the current session.
-- The browser suite covers Chromium desktop and mobile-sized layouts. System-level PWA installation is browser-controlled. Safari and Firefox require independent validation for their clipboard dialogs and touch behavior.
-- The current editor provides affine transforms, a basic layer tree, system-font text, resolution and quality controls, gradient framing, collage grids, and batch ZIP output. Drag-corner perspective correction, arbitrary editable collage layouts, image/tiled watermark presets, advanced layer alignment and distribution, live RGB histograms, per-job batch retry, and local OCR or background-removal models are outside the current implementation. Layer selection uses Fabric.js handles on a Canvas-rendered composition. Embedded metadata inspection covers common EXIF markers and color profile presence, with fuller metadata support left open.
+**React + TypeScript** power the editor. **Canvas 2D**, **Fabric.js**, and a **Web Worker** handle image rendering, layer transforms, and pixel adjustments. **Zustand** manages workspace state and history. **Dexie** stores optional session recovery in IndexedDB, and **Vite PWA** caches the editor for offline use after the first visit.
 
+The [tech stack guide](./TECH_STACK.md) maps each technology to the source files and follows an image from clipboard import through editing and export.
+
+## Browser and project behavior
+
+- Editing and export run in the browser. Remote image URLs require cross-origin permission from the host. Clipboard access and offline installation require HTTPS or localhost and depend on browser permissions.
+- PNG, JPEG, WebP, and AVIF export are available according to browser encoding support. GIF editing uses the first frame. Imported SVGs are sanitized and rasterized for editing.
+- Solid redaction replaces pixels in a flattened image export. Editable `.pastelens` files retain the source image and current edits, including source pixels underneath redactions.
+- Session recovery is opt-in and uses this device’s IndexedDB. Private mode disables persistence and clears the recovery list. The recent-closed list holds up to eight documents in the current session.

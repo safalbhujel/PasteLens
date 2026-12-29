@@ -34,11 +34,11 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,svg,png,webp,woff2}"],
       },
       manifest: {
-        name: "PasteLens — Clipboard Image Studio",
+        name: "PasteLens - Clipboard Image Studio",
         short_name: "PasteLens",
         description: "A private clipboard image viewer and editor.",
-        theme_color: "#101114",
-        background_color: "#101114",
+        theme_color: "#18191b",
+        background_color: "#18191b",
         display: "standalone",
         icons: [
           { src: "icon.svg", sizes: "any", type: "image/svg+xml" },

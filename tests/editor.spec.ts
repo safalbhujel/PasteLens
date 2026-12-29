@@ -221,13 +221,61 @@ test("drop, paste event, clipboard read/write and independent documents", async 
     page.getByRole("button", { name: /Switch to Clipboard/ }),
   ).toHaveCount(2);
   await page.keyboard.press("Control+v");
-  await expect(
-    page.getByRole("button", { name: /Switch to Clipboard/ }),
-  ).toHaveCount(3);
+  const pastedTabs = page.getByRole("button", { name: /Switch to Clipboard/ });
+  await expect(pastedTabs).toHaveCount(3);
+  await expect(pastedTabs.last()).toBeFocused();
+  await page.keyboard.press("Backspace");
+  await expect(pastedTabs).toHaveCount(2);
+
+  const zoom = page.getByRole("textbox", { name: "Zoom percentage" });
+  await zoom.fill("125");
+  await zoom.press("End");
+  await zoom.press("Backspace");
+  await expect(zoom).toHaveValue("12");
+  await expect(pastedTabs).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Filters tool" }).click();
+  await page.getByRole("button", { name: "Grayscale", exact: true }).click();
+  await pastedTabs.last().click();
+  await page.keyboard.press("Backspace");
+  const confirmation = page.getByRole("dialog", { name: "Close edited images?" });
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "Keep editing" }).click();
+  await expect(pastedTabs).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Remove image from workspace" }).click();
+  await confirmation.getByRole("button", { name: "Close documents" }).click();
+  await expect(pastedTabs).toHaveCount(1);
+  await page.getByRole("button", { name: /Remove Clipboard .* from workspace/ }).click();
+  await expect(pastedTabs).toHaveCount(0);
+
   await page.getByRole("button", { name: "Switch to colors.svg" }).click();
   await expect(
     page.getByRole("button", { name: "Undo", exact: true }),
   ).toBeDisabled();
+});
+test("desktop Inspector resizes by dragging and remembers its width", async ({ page }) => {
+  await page.goto("/");
+  const divider = page.getByRole("separator", { name: "Resize inspector" });
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  const handle = await divider.boundingBox();
+  if (!handle) throw new Error("Inspector divider is missing");
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 - 70, handle.y + handle.height / 2, { steps: 5 });
+  await expect(divider).toHaveAttribute("aria-valuenow", "370");
+  await page.mouse.up();
+  await expect.poll(async () => (await inspector.boundingBox())?.width).toBe(370);
+
+  await page.reload();
+  await expect(divider).toHaveAttribute("aria-valuenow", "370");
+  await divider.press("ArrowRight");
+  await expect(divider).toHaveAttribute("aria-valuenow", "360");
+  await divider.press("End");
+  await expect(divider).toHaveAttribute("aria-valuenow", "430");
+  await divider.press("Home");
+  await expect(divider).toHaveAttribute("aria-valuenow", "255");
 });
 test("resize, project round trip, zoom independence and compressed output", async ({
   page,
@@ -286,6 +334,7 @@ test("mobile layout and recoverable offline session", async ({
   await expect(
     page.getByRole("complementary", { name: "Inspector" }),
   ).toBeVisible();
+  await expect(page.getByRole("separator", { name: "Resize inspector" })).toBeHidden();
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Settings…" }).click();
   await page.getByLabel("Restore open images after reload").check();

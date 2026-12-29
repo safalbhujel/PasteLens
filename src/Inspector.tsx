@@ -397,6 +397,7 @@ export function Inspector(p: Props) {
           <button
             key={value}
             aria-label={name + " canvas"}
+            aria-pressed={settings.background === value}
             title={name}
             className={`background-choice ${settings.background === value ? "selected" : ""}`}
             onClick={() => store.prefs({ background: value })}
@@ -413,7 +414,7 @@ export function Inspector(p: Props) {
     </div>
   );
   return (
-    <aside className="inspector" aria-label="Inspector">
+    <aside className="inspector" id="inspector-panel" aria-label="Inspector">
       <div className="inspector-head">
         <span>
           <Layers size={16} /> Inspector
@@ -429,6 +430,7 @@ export function Inspector(p: Props) {
           <button
             key={name}
             className={tab === name ? "active" : ""}
+            aria-pressed={tab === name}
             onClick={() => setTab(name)}
           >
             {name}
@@ -439,11 +441,13 @@ export function Inspector(p: Props) {
         {!doc || !edit ? (
           <>
             <div className="empty-inspector">
-              <div>
+              <div aria-hidden="true">
                 <ImageIcon size={20} />
               </div>
-              <strong>No image selected</strong>
-              <p>Open or paste an image to view its properties here.</p>
+              <p>
+                <strong>No image selected</strong>
+                Open or paste an image to view its properties.
+              </p>
             </div>
             {tab === "Properties" && (
               <Section title="Canvas background">{bg}</Section>

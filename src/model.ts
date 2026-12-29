@@ -1,4 +1,4 @@
-﻿import { create } from "zustand";
+import { create } from "zustand";
 
 export type Point = { x: number; y: number };
 export type Size = { width: number; height: number };
@@ -193,6 +193,7 @@ export type Settings = {
   filmstrip: boolean;
   shortcutKeys: Record<string, string>;
 };
+export const inspectorWidthLimits = { min: 255, max: 430 };
 export const defaults: Settings = {
   theme: "dark",
   background: "checker",
@@ -211,7 +212,7 @@ export const defaults: Settings = {
   history: 40,
   format: "image/png",
   quality: 92,
-  accent: "#8b7cf6",
+  accent: "#00e80f",
   motion: true,
   filmstrip: true,
   shortcutKeys: {},
@@ -219,11 +220,17 @@ export const defaults: Settings = {
 function settingsFromStorage(): Settings {
   if (typeof window === "undefined") return { ...defaults };
   try {
+    const stored: Partial<Settings> | null = JSON.parse(
+      window.localStorage.getItem("pastelens-preferences") ?? "{}",
+    );
     return {
       ...defaults,
-      ...JSON.parse(
-        window.localStorage.getItem("pastelens-preferences") ?? "{}",
-      ),
+      ...stored,
+      // Previous shipped defaults represented the built-in palette.
+      accent:
+        stored?.accent === "#8b7cf6" || stored?.accent === "#edb76a"
+          ? defaults.accent
+          : stored?.accent ?? defaults.accent,
     };
   } catch {
     return { ...defaults };

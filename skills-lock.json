@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "silent-ui": {
+      "commit": "92d18a6df7d83c1d880956a8a5a497b23904e1f7",
+      "computedHash": "50e02606e8b9d6daab559db157f07d0e01903468b371e7df426cb061519a1244",
+      "skillPath": "skills/silent-ui/SKILL.md",
+      "source": "safalbhujel/silent-ui",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

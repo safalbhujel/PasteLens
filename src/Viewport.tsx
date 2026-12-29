@@ -1,4 +1,4 @@
-﻿import {
+import {
   useEffect,
   useLayoutEffect,
   useRef,
@@ -333,7 +333,7 @@ export function Viewport(p: Props) {
       const div = area.width * p.split;
       clipped(0, 0, div, area.height, original);
       clipped(div, 0, area.width - div, area.height, result);
-      ui.fillStyle = "#b4aafd";
+      ui.fillStyle = "#a98fff";
       ui.fillRect(div, 0, 2, area.height);
     } else if (p.compare === "side" || p.compare === "stack") {
       const horizontal = p.compare === "side",
@@ -360,7 +360,7 @@ export function Viewport(p: Props) {
             y + dh / 2 + p.view.y,
           ),
         );
-      ui.fillStyle = "#b4aafd";
+      ui.fillStyle = "#a98fff";
       ui.fillRect(
         horizontal ? x : 0,
         horizontal ? 0 : y,
@@ -431,7 +431,7 @@ export function Viewport(p: Props) {
       }
     }
     if (guide) {
-      ui.fillStyle = "#57d2e4";
+      ui.fillStyle = "#1fc9cd";
       if (guide.axis === "x") ui.fillRect(guide.value, 0, 1, area.height);
       else ui.fillRect(0, guide.value, area.width, 1);
     }
@@ -443,7 +443,7 @@ export function Viewport(p: Props) {
         my = (height - size.height * scale) / 2;
       map.clearRect(0, 0, width, height);
       map.drawImage(edited, mx, my, size.width * scale, size.height * scale);
-      map.strokeStyle = "#c4b8ff";
+      map.strokeStyle = "#a98fff";
       map.lineWidth = 2;
       map.strokeRect(
         mx - (origin.x / zoom) * scale,
@@ -547,8 +547,8 @@ export function Viewport(p: Props) {
           height: h * zoom,
           fill: "rgba(0,0,0,0)",
           strokeWidth: 0,
-          borderColor: "#b0a1ff",
-          cornerColor: "#b0a1ff",
+          borderColor: "#00e80f",
+          cornerColor: "#1fc9cd",
           cornerStyle: "circle",
           transparentCorners: false,
         });
