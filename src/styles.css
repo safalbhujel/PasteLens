@@ -106,10 +106,6 @@ kbd {
   background: var(--shell);
   width: 100%;
   outline: none;
-  --rail: 72px;
-}
-.studio.compact {
-  --rail: 54px;
 }
 .app-header {
   height: 60px;
@@ -220,7 +216,6 @@ kbd {
 .document-bar {
   height: 42px;
   display: flex;
-  justify-content: space-between;
   flex: none;
   align-items: stretch;
   padding: 0 13px;
@@ -228,8 +223,17 @@ kbd {
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
+.toolbar-toggle {
+  flex: none;
+  align-self: center;
+  margin-inline: 10px 15px;
+}
+.view-actions {
+  flex: none;
+}
 .doc-tabs {
   display: flex;
+  flex: 1;
   align-items: center;
   min-width: 0;
   overflow: auto;
@@ -306,22 +310,23 @@ kbd {
 }
 .tools {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
+  container-type: inline-size;
+  min-width: 0;
   min-height: 0;
   background: var(--panel);
   border-right: 1px solid var(--line);
   padding: 8px 6px 6px;
 }
 .tools-scroll {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  --tool-width: 64px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tool-width)), 1fr));
+  align-content: start;
   gap: 2px;
   width: 100%;
   min-height: 0;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
@@ -333,11 +338,12 @@ kbd {
   flex: none;
   gap: 4px;
   width: 100%;
+  min-width: 0;
   min-height: 41px;
   border-radius: 7px;
   color: var(--muted);
   border: 1px solid transparent;
-  padding: 3px;
+  padding: 3px 1px;
   font-size: 10px;
   line-height: 1.1;
   font-weight: 560;
@@ -351,8 +357,21 @@ kbd {
   color: var(--accent-label);
   border-color: var(--accent-line);
 }
-.tool-section {
-  margin-top: 5px;
+.tool:focus-visible {
+  outline-offset: -2px;
+}
+@container (width < 130px) {
+  .tool-section {
+    margin-top: 5px;
+  }
+}
+.compact .tools-scroll {
+  --tool-width: 36px;
+}
+@container (width >= 74px) {
+  .compact .tool-section {
+    margin-top: 0;
+  }
 }
 .compact .tool {
   min-height: 33px;
@@ -524,11 +543,10 @@ kbd {
 .sample-caption svg {
   color: var(--secondary);
 }
-.inspector-resize {
+.panel-resize {
   position: absolute;
   z-index: 2;
   inset-block: 0;
-  right: calc(var(--panel-width) - 5px);
   width: 11px;
   display: grid;
   place-items: center;
@@ -536,19 +554,25 @@ kbd {
   touch-action: none;
   user-select: none;
 }
-.inspector-resize::before {
+.toolbar-resize {
+  left: calc(var(--rail) - 6px);
+}
+.inspector-resize {
+  right: calc(var(--panel-width) - 5px);
+}
+.panel-resize::before {
   content: "";
   width: 3px;
   height: 28px;
   border-radius: 3px;
   background: var(--quiet);
 }
-.inspector-resize:hover::before,
-.inspector-resize:focus-visible::before,
-.inspector-resize[data-resizing="true"]::before {
+.panel-resize:hover::before,
+.panel-resize:focus-visible::before,
+.panel-resize[data-resizing="true"]::before {
   background: var(--accent-label);
 }
-.inspector-resize:focus-visible {
+.panel-resize:focus-visible {
   outline: 1px solid var(--accent-label);
   outline-offset: -4px;
 }
@@ -1425,6 +1449,12 @@ input[type="range"] {
     height: 40px;
     padding-inline: 6px;
   }
+  .toolbar-toggle {
+    margin: 0;
+  }
+  .toolbar-toggle svg {
+    transform: rotate(-90deg);
+  }
   .work-area,
   .hide-left .work-area,
   .hide-right .work-area,
@@ -1446,7 +1476,9 @@ input[type="range"] {
     flex-direction: row;
   }
   .tools-scroll {
-    flex-direction: row;
+    display: flex;
+    align-items: center;
+    overflow: auto;
   }
   .tool,
   .compact .tool {
@@ -1457,11 +1489,8 @@ input[type="range"] {
     margin-top: 0;
     margin-left: 4px;
   }
-  .tools > .button {
-    display: none;
-  }
   .inspector,
-  .inspector-resize {
+  .panel-resize {
     display: none;
   }
   .mobile-panel .inspector {

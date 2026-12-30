@@ -181,6 +181,7 @@ export type Settings = {
   right: boolean;
   status: boolean;
   width: number;
+  toolbarWidth: number | null;
   smooth: boolean;
   grid: boolean;
   rulers: boolean;
@@ -194,6 +195,11 @@ export type Settings = {
   shortcutKeys: Record<string, string>;
 };
 export const inspectorWidthLimits = { min: 255, max: 430 };
+export function toolbarWidthLimits(compact: boolean, availableWidth: number) {
+  const min = compact ? 54 : 80;
+  // Leave room for the canvas and its zoom controls on smaller screens.
+  return { min, max: clamp(availableWidth - 260, min, 224) };
+}
 export const defaults: Settings = {
   theme: "dark",
   background: "checker",
@@ -205,6 +211,7 @@ export const defaults: Settings = {
   right: true,
   status: true,
   width: 300,
+  toolbarWidth: null,
   smooth: true,
   grid: false,
   rulers: false,

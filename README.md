@@ -16,12 +16,14 @@
 ## Use PasteLens
 
 1. **Bring in an image.** Copy a screenshot and press <kbd>Ctrl</kbd> + <kbd>V</kbd> or <kbd>⌘</kbd> + <kbd>V</kbd>. You can also drop a file, use **Open**, or enter an image URL. The sample image lets you try the tools immediately.
-2. **Inspect and edit.** Scroll to zoom around the pointer. Crop, rotate, resize, adjust colors, or add text, shapes, and redactions as layers. Use **Compare** and **History** to review edits. Drag the left edge of the desktop Inspector to resize it.
+2. **Inspect and edit.** Scroll to zoom around the pointer. Crop, rotate, resize, adjust colors, or add text, shapes, and redactions as layers. Use **Compare** and **History** to review edits.
 3. **Copy, export, or keep editing later.** Copy the rendered image, download it at the resolution and quality you choose, or save an editable `.pastelens` project.
 
 | If you want to… | Use… |
 | --- | --- |
 | Read a detail in a screenshot | Cursor-centered zoom, the pixel grid, rulers, or the eyedropper |
+| Show or hide the toolbar | The button to the left of the document tabs |
+| Resize the desktop panels | Drag the toolbar’s right edge or the Inspector’s left edge. A wider toolbar fits more columns of tools. |
 | Prepare an image for sharing | Crop, resize, annotation, redaction, and image export |
 | Work through several images | Independent tabs, the thumbnail strip, batch conversion, or stitch and collage |
 | Clear an image from the workspace | Select its tab or thumbnail and press **Backspace**, use the trash button, or choose **Edit → Remove image from workspace** |
@@ -47,7 +49,8 @@ Use <kbd>⌘</kbd> in place of <kbd>Ctrl</kbd> on macOS.
 | H / C / R | Move, crop, or transform |
 | B / T / I / E | Brush, text, eyedropper, or eraser |
 | Arrow keys / Shift + arrow | Move selected layers by 1 or 10 pixels |
-| ← / → on the Inspector divider | Widen or narrow the Inspector |
+| ← / → on a panel divider | Move the toolbar or Inspector divider left or right |
+| Home / End on a panel divider | Set the panel to its minimum or maximum width |
 | Esc / F | Cancel or toggle fullscreen |
 | ? / Ctrl+K | Open keyboard shortcuts or the command palette |
 

@@ -255,6 +255,73 @@ test("drop, paste event, clipboard read/write and independent documents", async 
     page.getByRole("button", { name: "Undo", exact: true }),
   ).toBeDisabled();
 });
+test("upper-left toolbar toggle stays in place and leaves the Inspector alone", async ({ page }) => {
+  await open(page);
+  const hide = page.getByRole("button", { name: "Hide toolbar" });
+  const show = page.getByRole("button", { name: "Show toolbar" });
+  const tools = page.getByRole("navigation", { name: "Editor tools" });
+  const divider = page.getByRole("separator", { name: "Resize toolbar" });
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  const tab = page.getByRole("button", { name: "Switch to colors.svg" });
+  const toggle = await hide.boundingBox();
+  if (!toggle) throw new Error("Toolbar toggle is missing");
+  expect(toggle.x + toggle.width).toBeLessThan((await tab.boundingBox())!.x);
+  await expect(hide).toHaveAttribute("aria-expanded", "true");
+  await hide.press("Enter");
+  await expect(show).toBeFocused();
+  await expect(show).toHaveAttribute("aria-expanded", "false");
+  expect(await show.boundingBox()).toEqual(toggle);
+  await expect(tools).toBeHidden();
+  await expect(divider).toBeHidden();
+  await expect(inspector).toBeVisible();
+  expect((await page.getByTestId("viewport").boundingBox())?.x).toBe(0);
+  await page.getByRole("button", { name: "Hide inspector" }).click();
+  await show.click();
+  await expect(tools).toBeVisible();
+  await expect(divider).toBeVisible();
+  await expect(inspector).toBeHidden();
+  await expect(page.getByRole("button", { name: "Show inspector" })).toBeVisible();
+});
+test("toolbar reflows, remembers its width and respects the available space", async ({ page }) => {
+  await page.goto("/");
+  const divider = page.getByRole("separator", { name: "Resize toolbar" });
+  const tools = page.getByRole("navigation", { name: "Editor tools" });
+  const handle = await divider.boundingBox();
+  if (!handle) throw new Error("Toolbar divider is missing");
+  const x = handle.x + handle.width / 2, y = handle.y + handle.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 80, y, { steps: 5 });
+  await expect(divider).toHaveAttribute("aria-valuenow", "160");
+  await page.mouse.up();
+  await expect(tools).toHaveCSS("width", "160px");
+  const move = await page.getByRole("button", { name: "Move tool" }).boundingBox();
+  const zoom = await page.getByRole("button", { name: "Zoom tool" }).boundingBox();
+  if (!move || !zoom) throw new Error("Toolbar buttons are missing");
+  expect(move.y).toBe(zoom.y);
+  expect(zoom.x).toBeGreaterThan(move.x);
+  await page.getByRole("button", { name: "Hide toolbar" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Show toolbar" }).click();
+  await expect(tools).toHaveCSS("width", "160px");
+  await divider.press("ArrowLeft");
+  await expect(divider).toHaveAttribute("aria-valuenow", "150");
+  await divider.press("ArrowRight");
+  await expect(divider).toHaveAttribute("aria-valuenow", "160");
+  await divider.press("Home");
+  await expect(tools).toHaveCSS("width", "80px");
+  await divider.press("End");
+  await expect(tools).toHaveCSS("width", "224px");
+
+  await page.getByRole("separator", { name: "Resize inspector" }).press("End");
+  await page.setViewportSize({ width: 820, height: 740 });
+  await expect(page.getByRole("main")).toHaveCSS("width", "260px");
+  await page.getByRole("button", { name: "Hide inspector" }).click();
+  await expect(tools).toHaveCSS("width", "224px");
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reset workspace layout" }).click();
+  await expect(tools).toHaveCSS("width", "80px");
+});
 test("desktop Inspector resizes by dragging and remembers its width", async ({ page }) => {
   await page.goto("/");
   const divider = page.getByRole("separator", { name: "Resize inspector" });
@@ -330,6 +397,11 @@ test("mobile layout and recoverable offline session", async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
+  await expect(page.getByRole("separator", { name: "Resize toolbar" })).toBeHidden();
+  await page.getByRole("button", { name: "Hide toolbar" }).click();
+  await expect(page.getByRole("navigation", { name: "Editor tools" })).toBeHidden();
+  await page.getByRole("button", { name: "Show toolbar" }).click();
+  await expect(page.getByRole("navigation", { name: "Editor tools" })).toHaveCSS("width", "390px");
   await page.getByRole("button", { name: "Toggle inspector" }).click();
   await expect(
     page.getByRole("complementary", { name: "Inspector" }),

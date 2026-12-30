@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+﻿import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { ArrowDownToLine, ArrowDownRight, ArrowLeftRight, ArrowRight, Blend, Brush, ChevronDown, Clipboard, ClipboardPaste, Copy, Crop, Eraser, Expand, FolderOpen, Frame, Hand, Highlighter, Image as ImageIcon, Keyboard, Layers, Link, Maximize, Menu as MenuIcon, Minus, Moon, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pipette, Plus, Redo2, RotateCw, Scan, Settings2, Shapes, ShieldCheck, SlidersHorizontal, SquareDashed, Sun, Trash2, Type, Undo2, X, ZoomIn } from 'lucide-react'
 import { toast } from 'sonner'
@@ -6,7 +6,8 @@ import { Button, Field, Menu, Modal, type Action } from './ui'
 import { defaultBrush, Inspector, ratios, type Sample } from './Inspector'
 import { ExportDialog, ProductivityDialog, SearchDialog, SettingsDialog } from './Dialogs'
 import { Viewport, initialView, type Compare, type View, type ViewApi } from './Viewport'
-import { clamp, dimensions, editOf, identity, initialEdit, inspectorWidthLimits, outputSize, useStudio, defaults, type Box, type Brush as BrushStyle, type DocumentModel, type Edit, type Mark, type Point } from './model'
+import { clamp, dimensions, editOf, identity, initialEdit, inspectorWidthLimits, toolbarWidthLimits, outputSize, useStudio, defaults, type Box, type Brush as BrushStyle, type DocumentModel, type Edit, type Mark, type Point } from './model'
+import { usePanelResize } from './usePanelResize'
 import { cleanName, copyImage, download, encode, exportImage, fileSize, openImage, openProject, openUrl, readSession, saveProject, writeSession, dataURL } from './files'
 import { canvas, render } from './render'
 import { colorData } from './pixels'
@@ -41,29 +42,22 @@ export function App() {
   const [loading, setLoading] = useState(false), [dragging, setDragging] = useState(false), [mobilePanel, setMobilePanel] = useState(false), [install, setInstall] = useState<InstallEvent>()
   const [value, setValue] = useState(''), [closing, setClosing] = useState<string[]>([]), [closed, setClosed] = useState<DocumentModel[]>([]), [dark, setDark] = useState(true)
   const [pendingText, setPendingText] = useState<Mark>(), [fullscreen, setFullscreen] = useState(false)
-  const [resizedWidth, setResizedWidth] = useState<number>()
-  const inspectorDrag = useRef<{ pointer: number; startX: number; startWidth: number; width: number }>(undefined)
+  const [windowWidth, setWindowWidth] = useState(window.innerWidth)
   const clipboardTabFocus = useRef<string>(undefined)
   const file = useRef<HTMLInputElement>(null), layerFile = useRef<HTMLInputElement>(null), api = useRef<ViewApi>(undefined), app = useRef<HTMLDivElement>(null)
   const pixelCache = useRef<{ edit: Edit; id: string; node: HTMLCanvasElement } | null>(null), positionFrame = useRef(0), latestPoint = useRef<Point | undefined>(undefined), restoreDone = useRef(false), objectClipboard = useRef<Mark[]>([]), pointerDrag = useRef(0)
   const view = views[active] ?? initialView
-  const { min: minInspectorWidth, max: maxInspectorWidth } = inspectorWidthLimits
-  const inspectorWidth = resizedWidth ?? clamp(settings.width, minInspectorWidth, maxInspectorWidth)
+  const inspector = usePanelResize('inspector', settings.width, inspectorWidthLimits, width => store.prefs({ width }))
+  const toolbarLimits = toolbarWidthLimits(settings.compact, windowWidth - (settings.right ? inspector.width : 0))
+  const toolbar = usePanelResize('toolbar', settings.toolbarWidth, toolbarLimits, width => {
+    store.prefs({ toolbarWidth: width === toolbarLimits.min ? null : width })
+  })
 
-  const resizeInspector = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = inspectorDrag.current
-    if (!drag || drag.pointer !== event.pointerId) return
-    drag.width = clamp(Math.round(drag.startWidth + drag.startX - event.clientX), minInspectorWidth, maxInspectorWidth)
-    setResizedWidth(drag.width)
-  }
-
-  const finishInspectorResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = inspectorDrag.current
-    if (!drag || drag.pointer !== event.pointerId) return
-    inspectorDrag.current = undefined
-    setResizedWidth(undefined)
-    if (event.type !== 'pointercancel' && drag.width !== settings.width) store.prefs({ width: drag.width })
-  }
+  useEffect(() => {
+    const resize = () => setWindowWidth(window.innerWidth)
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
 
   const newDraft = (label: string, fn: (edit: Edit) => Edit) => { if (!doc) return; const next = { id: doc.id, label, edit: fn(draftRef.current?.id === doc.id ? draftRef.current.edit : editOf(doc)) }; draftRef.current = next; setDraft(next) }
   const commit = () => { const pending = draftRef.current; if (pending && useStudio.getState().active === pending.id) store.edit(pending.label, () => pending.edit); draftRef.current = undefined; setDraft(undefined) }
@@ -282,7 +276,7 @@ export function App() {
     { name: 'Fit to screen', run: () => fit(), key: '0', disabled: !doc }, { name: 'Fit width', run: () => fit('width'), disabled: !doc }, { name: 'Fit height', run: () => fit('height'), disabled: !doc }, { name: 'Actual size', run: () => fit('actual'), key: '1', disabled: !doc },
     { name: 'Fullscreen', run: toggleFullscreen, key: 'F' }, { name: 'Toggle side panels', run: togglePanels, key: 'Tab' }, { name: 'Toggle rulers', run: () => store.prefs({ rulers: !settings.rulers }) },
     { name: 'Toggle pixel grid', run: () => store.prefs({ grid: !settings.grid }) }, { name: 'Toggle status bar', run: () => store.prefs({ status: !settings.status }) },
-    { name: 'Reset workspace layout', run: () => store.prefs({ left: true, right: true, status: true, width: defaults.width, compact: false, filmstrip: true }) },
+    { name: 'Reset workspace layout', run: () => store.prefs({ left: true, right: true, status: true, width: defaults.width, toolbarWidth: defaults.toolbarWidth, compact: false, filmstrip: true }) },
     { name: 'Toggle theme', run: () => store.prefs({ theme: dark ? 'light' : 'dark' }) }, { name: 'Settings…', run: () => show('settings') }, { name: 'Keyboard shortcuts', run: () => show('shortcuts'), key: '?' },
   ]
   const toolActions = tools.map(t => ({ name: t.name + ' tool', run: () => switchTool(t.id), key: settings.shortcutKeys[t.id] ?? toolKeys[t.id], disabled: !doc }))
@@ -337,7 +331,7 @@ export function App() {
   const zoomInput = (number: string) => { const n = parseFloat(number); if (Number.isFinite(n)) api.current?.zoom(n / 100) }
   const installApp = install ? () => { void install.prompt().then(() => setInstall(undefined)).catch(() => toast.error('Installation is unavailable.')) } : undefined
   const docSize = doc && edit ? outputSize(doc, edit) : undefined
-  return <div ref={app} tabIndex={-1} className={`studio ${settings.compact ? 'compact' : ''} ${settings.left ? '' : 'hide-left'} ${settings.right ? '' : 'hide-right'} ${settings.motion ? '' : 'reduced'} ${mobilePanel ? 'mobile-panel' : ''}`} style={{ '--panel-width': inspectorWidth + 'px', '--custom-canvas': settings.custom } as CSSProperties}>
+  return <div ref={app} tabIndex={-1} className={`studio ${settings.compact ? 'compact' : ''} ${settings.left ? '' : 'hide-left'} ${settings.right ? '' : 'hide-right'} ${settings.motion ? '' : 'reduced'} ${mobilePanel ? 'mobile-panel' : ''}`} style={{ '--rail': toolbar.width + 'px', '--panel-width': inspector.width + 'px', '--custom-canvas': settings.custom } as CSSProperties}>
     <input ref={file} className="sr-only" tabIndex={-1} aria-label="Image files" type="file" multiple accept="image/*,.pastelens" onChange={e => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; void importFiles(files) }} />
     <input ref={layerFile} className="sr-only" tabIndex={-1} aria-label="Image layer file" type="file" accept="image/*" onChange={e => { const item = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (item) void addLayer(item) }} />
     <header className="app-header">
@@ -357,11 +351,41 @@ export function App() {
       <Button className="primary export-button" icon={ArrowDownToLine} aria-label="Export image" disabled={!doc} onClick={() => show('export')}>Export</Button>
     </header>
     <div className="document-bar">
+      <Button
+        className="toolbar-toggle"
+        icon={settings.left ? PanelLeftClose : PanelLeftOpen}
+        aria-label={settings.left ? 'Hide toolbar' : 'Show toolbar'}
+        aria-expanded={settings.left}
+        aria-controls={settings.left ? 'toolbar-panel' : undefined}
+        onClick={() => store.prefs({ left: !settings.left })}
+      />
       <div className="doc-tabs" aria-label="Image documents">{docs.length === 0 ? <div className="doc-tab current initial"><ImageIcon size={15} /><span>Workspace</span></div> : docs.map(d => <div key={d.id} className={`doc-tab ${active === d.id ? 'current' : ''}`} draggable onDragStart={e => e.dataTransfer.setData('text/pastelens-doc', d.id)} onDragOver={e => e.preventDefault()} onDrop={e => { const id = e.dataTransfer.getData('text/pastelens-doc'); if (!id || id === d.id) return; const list = docs.slice(), i = list.findIndex(doc => doc.id === id), j = list.findIndex(doc => doc.id === d.id); if (i >= 0) { list.splice(j, 0, ...list.splice(i, 1)); useStudio.setState({ docs: list }) } }}><button className="doc-select" data-image-document={d.id} aria-label={'Switch to ' + d.name} aria-current={active === d.id} onClick={() => activate(d.id)} onDoubleClick={rename}><ImageIcon size={15} /><span>{d.name}</span>{d.saved !== editOf(d) && <i aria-label="Unsaved changes" />}</button><Button icon={Trash2} aria-label={'Remove ' + d.name + ' from workspace'} onClick={() => closeDocs([d.id])} /></div>)}<Button icon={Plus} aria-label="Open another image" onClick={open} /></div>
-      <div className="view-actions">{!settings.left && <Button icon={PanelLeftOpen} aria-label="Show toolbar" onClick={() => store.prefs({ left: true })} />}<Button className="mobile-inspector" icon={Layers} aria-label="Toggle inspector" onClick={() => { store.prefs({ right: true }); setMobilePanel(!mobilePanel) }} />{!settings.right && <Button className="desktop-inspector" icon={PanelRightOpen} aria-label="Show inspector" onClick={() => store.prefs({ right: true })} />}<Button icon={Expand} aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} onClick={toggleFullscreen} /></div>
+      <div className="view-actions">
+        <Button className="mobile-inspector" icon={Layers} aria-label="Toggle inspector" onClick={() => { store.prefs({ right: true }); setMobilePanel(!mobilePanel) }} />
+        {!settings.right && <Button className="desktop-inspector" icon={PanelRightOpen} aria-label="Show inspector" onClick={() => store.prefs({ right: true })} />}
+        <Button icon={Expand} aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} onClick={toggleFullscreen} />
+      </div>
     </div>
     <div className="work-area">
-      {settings.left && <nav className="tools" aria-label="Editor tools"><div className="tools-scroll">{tools.map((t, i) => <button key={t.id} className={`tool ${t.id === tool ? 'active' : ''} ${[2, 5, 7, 13, 15].includes(i) ? 'tool-section' : ''}`} aria-label={t.name + ' tool'} title={t.name + (toolKeys[t.id] ? ' (' + (settings.shortcutKeys[t.id] ?? toolKeys[t.id]).toUpperCase() + ')' : '')} aria-pressed={t.id === tool} onClick={() => switchTool(t.id)}><t.icon size={18} /><span>{t.name}</span></button>)}</div><Button icon={PanelLeftClose} aria-label="Hide toolbar" onClick={() => store.prefs({ left: false })} /></nav>}
+      {settings.left && <>
+        <nav className="tools" id="toolbar-panel" aria-label="Editor tools">
+          <div className="tools-scroll">
+            {tools.map((t, i) => (
+              <button
+                key={t.id}
+                className={`tool ${t.id === tool ? 'active' : ''} ${[2, 5, 7, 13, 15].includes(i) ? 'tool-section' : ''}`}
+                aria-label={t.name + ' tool'}
+                title={t.name + (toolKeys[t.id] ? ' (' + (settings.shortcutKeys[t.id] ?? toolKeys[t.id]).toUpperCase() + ')' : '')}
+                aria-pressed={t.id === tool}
+                onClick={() => switchTool(t.id)}
+              >
+                <t.icon size={18} /><span>{t.name}</span>
+              </button>
+            ))}
+          </div>
+        </nav>
+        {toolbar.divider}
+      </>}
       <main className={`workspace bg-${settings.background} ${dragging ? 'dropping' : ''} ${doc ? 'has-image' : ''}`} aria-label="Image workspace" onDragEnter={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); pointerDrag.current++; setDragging(true) } }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }} onDragLeave={() => { pointerDrag.current = Math.max(0, pointerDrag.current - 1); if (!pointerDrag.current) setDragging(false) }} onDrop={e => { e.preventDefault(); pointerDrag.current = 0; setDragging(false); void importFiles([...e.dataTransfer.files]) }}>
         {doc && edit ? <Viewport key={doc.id} doc={doc} edit={edit} settings={settings} tool={tool} view={view} setView={setView} api={value => { api.current = value; const stage = app.current?.querySelector<HTMLElement>('[data-zoom]'); if (stage) setZoomText(String(Math.round(Number(stage.dataset.zoom) * 100))) }} crop={crop} setCrop={setCrop} ratio={ratioName === 'Custom' ? customRatio : ratios[ratioName] === -1 ? dimensions(doc, edit).width / dimensions(doc, edit).height : ratios[ratioName] ?? 0} cropShape={cropShape} drawing={markFor} add={addMark} select={select} selected={selected} move={moveMark} erase={id => removeMarks([id])} inspect={inspect} compare={compare} split={split} divider={setSplit} cancel={cancel} fail={msg => toast.error(msg)} /> : (
           <section className="empty-workspace" aria-labelledby="workspace-title">
@@ -386,34 +410,7 @@ export function App() {
         {doc && docs.length > 1 && settings.filmstrip && <div className="filmstrip" aria-label="Image filmstrip">{docs.map(d => <button key={d.id} className={active === d.id ? 'active' : ''} data-image-document={d.id} title={d.name} aria-label={'View ' + d.name} aria-current={active === d.id} onClick={() => activate(d.id)}><img src={d.thumbnail} alt="" /></button>)}</div>}
       </main>
       {settings.right && <>
-        <div
-          className="inspector-resize"
-          role="separator"
-          tabIndex={0}
-          aria-label="Resize inspector"
-          aria-controls="inspector-panel"
-          aria-orientation="vertical"
-          aria-valuemin={minInspectorWidth}
-          aria-valuemax={maxInspectorWidth}
-          aria-valuenow={inspectorWidth}
-          data-resizing={resizedWidth !== undefined}
-          onPointerDown={event => {
-            if (event.button !== 0 || inspectorDrag.current) return
-            event.currentTarget.setPointerCapture(event.pointerId)
-            inspectorDrag.current = { pointer: event.pointerId, startX: event.clientX, startWidth: inspectorWidth, width: inspectorWidth }
-            setResizedWidth(inspectorWidth)
-          }}
-          onPointerMove={resizeInspector}
-          onPointerUp={finishInspectorResize}
-          onPointerCancel={finishInspectorResize}
-          onLostPointerCapture={finishInspectorResize}
-          onKeyDown={event => {
-            const widths: Record<string, number> = { ArrowLeft: inspectorWidth + 10, ArrowRight: inspectorWidth - 10, Home: minInspectorWidth, End: maxInspectorWidth }
-            if (!(event.key in widths)) return
-            event.preventDefault()
-            store.prefs({ width: clamp(widths[event.key], minInspectorWidth, maxInspectorWidth) })
-          }}
-        />
+        {inspector.divider}
         <Inspector doc={doc} edit={edit} tool={tool} crop={crop} setCrop={setCrop} ratioName={ratioName} setRatio={setRatio} customRatio={customRatio} setCustomRatio={setCustomRatio} cropShape={cropShape} setCropShape={setCropShape} brush={brush} setBrush={setBrush} shape={shape} setShape={setShape} censor={censor} setCensor={setCensor} mask={mask} setMask={setMask} text={text} setText={setText} selected={selected} select={select} sample={sample} colors={colors} draft={newDraft} commit={commit} view={api.current} shortcuts={() => show('shortcuts')} close={() => { store.prefs({ right: false }); setMobilePanel(false) }} addLayer={() => layerFile.current?.click()} watermark={() => show('watermark')} flatten={() => void flatten()} recentCount={closed.length} goRecent={() => show('recent')} />
       </>}
     </div>
