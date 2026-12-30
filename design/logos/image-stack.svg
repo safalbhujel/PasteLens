@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-labelledby="title">
-  <title id="title">PasteLens — Image Stack</title>
+  <title id="title">PasteLens - Image Stack</title>
   <rect x="0.75" y="0.75" width="70.5" height="70.5" rx="16.25" fill="#ecf2ec" stroke="#c2cec2" stroke-width="1.5"/>
   <path d="M28 17h20a7 7 0 0 1 7 7v20" fill="none" stroke="#017604" stroke-width="4" stroke-linecap="round"/>
   <rect x="15" y="24" width="34" height="34" rx="8" fill="#131713"/>
