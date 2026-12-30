@@ -21,7 +21,7 @@ const context = (node: HTMLCanvasElement) => {
   if (!ctx) throw new Error("Canvas is unavailable.");
   return ctx;
 };
-export function markBounds(mark: Mark) {
+function pointBounds(mark: Mark) {
   const xs = mark.points.map((p) => p.x),
     ys = mark.points.map((p) => p.y);
   const x = Math.min(...xs),
@@ -31,6 +31,30 @@ export function markBounds(mark: Mark) {
     y,
     width: Math.max(1, Math.max(...xs) - x),
     height: Math.max(1, Math.max(...ys) - y),
+  };
+}
+const textFont = (style: Mark["style"]) =>
+  `${style.italic ? "italic " : ""}${style.weight} ${style.fontSize}px "${style.font}"`;
+let textMeasure: CanvasRenderingContext2D | undefined;
+export function markBounds(mark: Mark) {
+  const box = pointBounds(mark);
+  if (mark.kind !== "text" || !mark.text) return box;
+  // A click can place text before its content is known. Select the visible
+  // lines while preserving the original box as the alignment anchor.
+  const ctx = (textMeasure ??= context(canvas(1, 1)));
+  ctx.font = textFont(mark.style);
+  const lines = mark.text.split("\n");
+  const width = lines.reduce(
+    (max, line) => Math.max(max, ctx.measureText(line).width),
+    1,
+  );
+  const { align, fontSize } = mark.style;
+  const anchor = align === "center" ? 0.5 : align === "right" ? 1 : 0;
+  return {
+    x: box.x + (box.width - width) * anchor,
+    y: box.y,
+    width,
+    height: lines.length * fontSize * 1.2,
   };
 }
 const images = new Map<string, Promise<HTMLImageElement>>();
@@ -60,7 +84,7 @@ export async function drawMark(
 ) {
   if (mark.hidden || !mark.points.length) return;
   const style = mark.style,
-    bounds = markBounds(mark),
+    bounds = pointBounds(mark),
     { x, y, width: w, height: h } = bounds;
   const start = mark.points[0],
     end = mark.points.at(-1) ?? start;
@@ -112,7 +136,7 @@ export async function drawMark(
       break;
     case "text":
     case "number": {
-      ctx.font = `${style.italic ? "italic " : ""}${style.weight} ${style.fontSize}px "${style.font}"`;
+      ctx.font = textFont(style);
       ctx.textAlign = style.align;
       ctx.textBaseline = "top";
       const lines = (mark.text ?? "").split("\n");

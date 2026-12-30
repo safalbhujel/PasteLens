@@ -541,6 +541,8 @@ export function Viewport(p: Props) {
           allowTouchScrolling: false,
         }));
         const shape = new FabricRect({
+          originX: "left",
+          originY: "top",
           left: margin,
           top: margin,
           width: w * zoom,

@@ -92,6 +92,103 @@ test("empty workspace, local sample, light theme and URL validation", async ({
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
+test("blank pages support drawing, text, shapes, undo and opaque PNG export", async ({ page }) => {
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("New blank page").click();
+  await expect(button("Switch to Whiteboard 1")).toHaveAttribute("aria-current", "true");
+  await expect(button("Brush tool")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Undo")).toBeDisabled();
+  await expect(page.getByTestId("viewport")).toBeVisible();
+  await draw(page, 1, 1, 250, 200);
+  await button("Text tool").click();
+  const point = await viewPoint(page, 300, 120);
+  await page.mouse.click(point.x, point.y);
+  const dialog = page.getByRole("dialog", { name: "Add text" });
+  await dialog.getByRole("textbox").fill("Team ideas");
+  await dialog.getByRole("button", { name: "Add to image" }).click();
+  await button("Shapes tool").click();
+  await button("Blue ink").click();
+  await expect(button("Blue ink")).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("combobox", { name: "Shape", exact: true }).selectOption("ellipse");
+  await draw(page, 500, 250, 800, 550);
+  await button("Layers").click();
+  await expect(button("brush")).toBeVisible();
+  await expect(button("text")).toBeVisible();
+  await expect(button("ellipse")).toBeVisible();
+  await button("Undo").click();
+  await expect(button("ellipse")).toBeHidden();
+  await button("Redo").click();
+  await expect(button("ellipse")).toBeVisible();
+
+  const out = await exportPNG(page);
+  expect(out.width).toBe(1600);
+  expect(out.height).toBe(900);
+  expect(out.right).toEqual([255, 255, 255, 255]);
+  expect(out.left[0]).toBeLessThan(100);
+});
+test("saved whiteboards reopen with selectable multiline text", async ({ page }) => {
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("New blank page").click();
+  await button("Text tool").click();
+  const start = await viewPoint(page, 160, 140);
+  await page.mouse.click(start.x, start.y);
+  const text = "Plan\nNext steps for the whiteboard";
+  await page.getByRole("dialog", { name: "Add text" }).getByRole("textbox").fill(text);
+  await button("Add to image").click();
+  await button("Export image").click();
+  const saving = page.waitForEvent("download");
+  await button("Save project").click();
+  const project = await saving;
+  await button("Close dialog").click();
+  await button("Remove Whiteboard 1 from workspace").click();
+  await page.getByLabel("Image files", { exact: true }).setInputFiles({
+    name: project.suggestedFilename(),
+    mimeType: "application/zip",
+    buffer: await readFile(await project.path()),
+  });
+  await expect(button("Switch to Whiteboard 1")).toBeVisible();
+  const secondLine = await viewPoint(page, 495, 204);
+  await page.mouse.click(secondLine.x, secondLine.y);
+  await expect(page.getByLabel("Text content")).toHaveValue(text);
+  await page.getByLabel("Text content").fill("Updated plan");
+  await expect(button("Undo")).toBeEnabled();
+});
+test("creating additional blank pages preserves edits in other tabs", async ({ page }) => {
+  await open(page);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Brush tool").click();
+  await draw(page, 10, 10, 30, 30);
+  await button("File").click();
+  await page.getByRole("menuitem", { name: "New blank page" }).click();
+  await expect(button("Switch to Whiteboard 1")).toBeVisible();
+  await expect(button("Undo")).toBeDisabled();
+  await draw(page, 120, 120, 300, 300);
+  await button("New blank page").click();
+  await expect(button("Switch to Whiteboard 2")).toHaveAttribute("aria-current", "true");
+  await expect(button("Undo")).toBeDisabled();
+  await button("Switch to Whiteboard 1").click();
+  await expect(button("Undo")).toBeEnabled();
+  await button("Edit").click();
+  await page.getByRole("menuitem", { name: "Restore original" }).click();
+  await button("Layers").click();
+  await expect(button("brush")).toBeHidden();
+  await button("Undo").click();
+  await expect(button("brush")).toBeVisible();
+  await button("Switch to colors.svg").click();
+  await expect(button("Undo")).toBeEnabled();
+  await expect(page.locator(".status")).toContainText("80 × 60 px");
+});
+test("portrait blank pages start with drawing tools visible on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New blank page" }).click();
+  await expect(page.locator(".status")).toContainText("900 × 1600 px");
+  await expect(page.getByRole("button", { name: "Brush tool" })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Shapes tool" })).toBeInViewport();
+  await expect(page.getByRole("complementary", { name: "Inspector" })).toBeHidden();
+});
 test("cursor zoom, panning, precise crop, rotate, flip, undo and full-size PNG pixels", async ({
   page,
 }) => {

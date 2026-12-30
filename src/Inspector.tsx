@@ -87,6 +87,20 @@ export const defaultBrush: Brush = {
   background: "transparent",
   intensity: 12,
 };
+const inkColors = {
+  Black: "#19212b",
+  Blue: "#1d4ed8",
+  Green: "#08734d",
+  Red: "#c32439",
+  Yellow: "#f8c827",
+  Purple: "#7533bc",
+  White: "#ffffff",
+};
+export const whiteboardBrush: Brush = {
+  ...defaultBrush,
+  color: inkColors.Black,
+  width: 5,
+};
 export type Sample = ReturnType<typeof colorData> & { x: number; y: number };
 type Props = {
   doc?: DocumentModel;
@@ -446,7 +460,7 @@ export function Inspector(p: Props) {
               </div>
               <p>
                 <strong>No image selected</strong>
-                Open or paste an image to view its properties.
+                Open an image, paste one, or start with a blank page.
               </p>
             </div>
             {tab === "Properties" && (
@@ -1324,6 +1338,19 @@ export function Inspector(p: Props) {
                     onChange={(e) => changeBrush({ color: e.target.value })}
                   />
                 </Field>
+                <div className="palette ink-colors" role="group" aria-label="Ink colors">
+                  {Object.entries(inkColors).map(([name, color]) => (
+                    <button
+                      key={name}
+                      type="button"
+                      title={name}
+                      aria-label={name + " ink"}
+                      aria-pressed={p.brush.color === color}
+                      style={{ background: color }}
+                      onClick={() => changeBrush({ color })}
+                    />
+                  ))}
+                </div>
                 {p.tool === "shapes" && (
                   <>
                     <Check

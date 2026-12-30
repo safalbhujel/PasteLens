@@ -1,14 +1,14 @@
 ﻿import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-import { ArrowDownToLine, ArrowDownRight, ArrowLeftRight, ArrowRight, Blend, Brush, ChevronDown, Clipboard, ClipboardPaste, Copy, Crop, Eraser, Expand, FolderOpen, Frame, Hand, Highlighter, Image as ImageIcon, Keyboard, Layers, Link, Maximize, Menu as MenuIcon, Minus, Moon, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pipette, Plus, Redo2, RotateCw, Scan, Settings2, Shapes, ShieldCheck, SlidersHorizontal, SquareDashed, Sun, Trash2, Type, Undo2, X, ZoomIn } from 'lucide-react'
+import { ArrowDownToLine, ArrowDownRight, ArrowLeftRight, ArrowRight, Blend, Brush, ChevronDown, Clipboard, ClipboardPaste, Copy, Crop, Eraser, Expand, FilePlus2, FolderOpen, Frame, Hand, Highlighter, Image as ImageIcon, Keyboard, Layers, Link, Maximize, Menu as MenuIcon, Minus, Moon, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pipette, Plus, Redo2, RotateCw, Scan, Settings2, Shapes, ShieldCheck, SlidersHorizontal, SquareDashed, Sun, Trash2, Type, Undo2, X, ZoomIn } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, Field, Menu, Modal, type Action } from './ui'
-import { defaultBrush, Inspector, ratios, type Sample } from './Inspector'
+import { defaultBrush, Inspector, ratios, whiteboardBrush, type Sample } from './Inspector'
 import { ExportDialog, ProductivityDialog, SearchDialog, SettingsDialog } from './Dialogs'
 import { Viewport, initialView, type Compare, type View, type ViewApi } from './Viewport'
 import { clamp, dimensions, editOf, identity, initialEdit, inspectorWidthLimits, toolbarWidthLimits, outputSize, useStudio, defaults, type Box, type Brush as BrushStyle, type DocumentModel, type Edit, type Mark, type Point } from './model'
 import { usePanelResize } from './usePanelResize'
-import { cleanName, copyImage, download, encode, exportImage, fileSize, openImage, openProject, openUrl, readSession, saveProject, writeSession, dataURL } from './files'
+import { cleanName, copyImage, createBlankPage, download, encode, exportImage, fileSize, openImage, openProject, openUrl, readSession, saveProject, writeSession, dataURL } from './files'
 import { canvas, render } from './render'
 import { colorData } from './pixels'
 import { Art } from './Art'
@@ -105,6 +105,11 @@ export function App() {
     window.addEventListener('beforeunload', unload); return () => window.removeEventListener('beforeunload', unload)
   }, [docs, settings.autosave, settings.private])
   useEffect(() => {
+    if (active && settings.left) {
+      app.current?.querySelector('.tool.active')?.scrollIntoView({ block: 'nearest', inline: 'start' })
+    }
+  }, [active, settings.left])
+  useEffect(() => {
     if (clipboardTabFocus.current !== active) return
     clipboardTabFocus.current = undefined
     app.current?.querySelector<HTMLButtonElement>('.doc-select[aria-current="true"]')?.focus()
@@ -155,6 +160,30 @@ export function App() {
     try { const item = await openUrl(url); commit(); addImported([item], pasteOpener); setDialog('') }
     catch (error) { toast.error(error instanceof TypeError ? 'The image could not be fetched. The host may block cross-origin requests.' : message(error, 'The image URL could not be opened.')) }
     finally { setLoading(false) }
+  }
+  async function newBlankPage() {
+    if (loading) return
+    setLoading(true)
+    try {
+      const names = new Set([...docs, ...closed].map(item => item.name))
+      let number = 1
+      while (names.has('Whiteboard ' + number)) number++
+      const size = window.matchMedia('(orientation: portrait)').matches
+        ? { width: 900, height: 1600 }
+        : { width: 1600, height: 900 }
+      const page = await createBlankPage('Whiteboard ' + number, size)
+      commit()
+      addImported([page])
+      setTool('brush')
+      setShape('brush')
+      setBrush(whiteboardBrush)
+      setText('')
+      setMobilePanel(false)
+    } catch (error) {
+      toast.error(message(error, 'The blank page could not be created.'))
+    } finally {
+      setLoading(false)
+    }
   }
   async function sampleImage() {
     setLoading(true)
@@ -257,6 +286,7 @@ export function App() {
   const cancel = () => { if (dialog) setDialog(''); else if (tool === 'crop') setCrop(null); else if (compare !== 'off') setCompare('off'); else setSelected([]) }
 
   const fileActions: Action[] = [
+    { name: 'New blank page', run: newBlankPage, disabled: loading },
     { name: 'Open image…', run: open, key: mod + '+O' }, { name: 'Paste image', run: () => void paste(), key: mod + '+V' }, { name: 'Open image URL…', run: () => show('url') },
     { name: 'Export image…', run: () => show('export'), key: mod + '+S', disabled: !doc }, { name: 'Save editable project', run: () => void project(), key: mod + '+Shift+S', disabled: !doc },
     { name: 'Rename document', run: rename, disabled: !doc }, { name: 'Duplicate document', run: duplicateDoc, disabled: !doc }, { name: 'Close document', run: () => closeDocs([active]), disabled: !doc }, { name: 'Close all documents', run: () => closeDocs(docs.map(d => d.id)), disabled: !docs.length },
@@ -361,6 +391,7 @@ export function App() {
       />
       <div className="doc-tabs" aria-label="Image documents">{docs.length === 0 ? <div className="doc-tab current initial"><ImageIcon size={15} /><span>Workspace</span></div> : docs.map(d => <div key={d.id} className={`doc-tab ${active === d.id ? 'current' : ''}`} draggable onDragStart={e => e.dataTransfer.setData('text/pastelens-doc', d.id)} onDragOver={e => e.preventDefault()} onDrop={e => { const id = e.dataTransfer.getData('text/pastelens-doc'); if (!id || id === d.id) return; const list = docs.slice(), i = list.findIndex(doc => doc.id === id), j = list.findIndex(doc => doc.id === d.id); if (i >= 0) { list.splice(j, 0, ...list.splice(i, 1)); useStudio.setState({ docs: list }) } }}><button className="doc-select" data-image-document={d.id} aria-label={'Switch to ' + d.name} aria-current={active === d.id} onClick={() => activate(d.id)} onDoubleClick={rename}><ImageIcon size={15} /><span>{d.name}</span>{d.saved !== editOf(d) && <i aria-label="Unsaved changes" />}</button><Button icon={Trash2} aria-label={'Remove ' + d.name + ' from workspace'} onClick={() => closeDocs([d.id])} /></div>)}<Button icon={Plus} aria-label="Open another image" onClick={open} /></div>
       <div className="view-actions">
+        {doc && <Button className="new-page" icon={FilePlus2} aria-label="New blank page" disabled={loading} onClick={newBlankPage}><span>Blank page</span></Button>}
         <Button className="mobile-inspector" icon={Layers} aria-label="Toggle inspector" onClick={() => { store.prefs({ right: true }); setMobilePanel(!mobilePanel) }} />
         {!settings.right && <Button className="desktop-inspector" icon={PanelRightOpen} aria-label="Show inspector" onClick={() => store.prefs({ right: true })} />}
         <Button icon={Expand} aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} onClick={toggleFullscreen} />
@@ -396,7 +427,10 @@ export function App() {
                 <Button className="primary" icon={ClipboardPaste} onClick={() => void paste()}>Paste image</Button>
                 <Button className="secondary" icon={FolderOpen} onClick={open}>Open image</Button>
               </div>
-              <button type="button" className="url-button" onClick={() => show('url')}><Link size={15} aria-hidden="true" /> Open from URL</button>
+              <div className="start-links">
+                <button type="button" disabled={loading} onClick={newBlankPage}><FilePlus2 size={15} aria-hidden="true" /> New blank page</button>
+                <button type="button" onClick={() => show('url')}><Link size={15} aria-hidden="true" /> Open from URL</button>
+              </div>
             </div>
             <button type="button" className="sample-button" onClick={() => void sampleImage()}>
               <Art src={sampleURL} />

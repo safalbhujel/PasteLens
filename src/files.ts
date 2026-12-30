@@ -49,6 +49,17 @@ export async function openImage(blob: Blob, name: string, previous?: Stored): Pr
   const steps = previous?.steps ?? [{ label: 'Opened image', edit: initialEdit() }], cursor = previous?.cursor ?? 0
   return { id: previous?.id ?? crypto.randomUUID(), name, blob, source, thumbnail, size, steps, cursor, saved: steps[cursor].edit }
 }
+export async function createBlankPage(name: string, size: Size) {
+  validateSize(size)
+  const page = canvas(size.width, size.height)
+  const ctx = page.getContext('2d')
+  if (!ctx) throw new Error('Canvas is unavailable.')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, page.width, page.height)
+  const doc = await openImage(await encode(page, 'image/png', 100), name)
+  doc.steps[0].label = 'Created blank page'
+  return doc
+}
 export async function openUrl(value: string) {
   const url = new URL(value)
   if (!['http:', 'https:', 'data:'].includes(url.protocol) || url.protocol === 'data:' && !url.href.startsWith('data:image/')) throw new Error('Enter an HTTP, HTTPS or image data URL.')

@@ -478,7 +478,12 @@ kbd {
   padding: 0 12px;
   min-height: 42px;
 }
-.url-button {
+.start-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.start-links button {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -487,7 +492,7 @@ kbd {
   font-size: 12px;
   border-radius: 4px;
 }
-.url-button:hover {
+.start-links button:hover {
   color: var(--text);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1132,6 +1137,16 @@ input[type="range"] {
   border-radius: 5px;
   border: 1px solid var(--line);
 }
+.ink-colors {
+  gap: 8px;
+}
+.ink-colors button {
+  border-radius: 50%;
+  border-color: color-mix(in srgb, var(--text), transparent 70%);
+}
+.ink-colors button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--text);
+}
 .histogram {
   display: flex;
   gap: 2px;
@@ -1442,8 +1457,13 @@ input[type="range"] {
     width: 29px;
     height: 29px;
   }
-  .header-open .button span {
+  .header-open .button span,
+  .new-page span {
     display: none;
+  }
+  .new-page {
+    width: 34px;
+    padding: 0;
   }
   .document-bar {
     height: 40px;

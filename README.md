@@ -15,13 +15,16 @@
 
 ## Use PasteLens
 
-1. **Bring in an image.** Copy a screenshot and press <kbd>Ctrl</kbd> + <kbd>V</kbd> or <kbd>⌘</kbd> + <kbd>V</kbd>. You can also drop a file, use **Open**, or enter an image URL. The sample image lets you try the tools immediately.
+1. **Start a document.** Choose **New blank page** to draw on a whiteboard, or paste a screenshot with <kbd>Ctrl</kbd> + <kbd>V</kbd> or <kbd>⌘</kbd> + <kbd>V</kbd>. You can also drop a file, use **Open**, enter an image URL, or try the sample image.
 2. **Inspect and edit.** Scroll to zoom around the pointer. Crop, rotate, resize, adjust colors, or add text, shapes, and redactions as layers. Use **Compare** and **History** to review edits.
 3. **Copy, export, or keep editing later.** Copy the rendered image, download it at the resolution and quality you choose, or save an editable `.pastelens` project.
 
 | If you want to… | Use… |
 | --- | --- |
 | Read a detail in a screenshot | Cursor-centered zoom, the pixel grid, rulers, or the eyedropper |
+| Start another whiteboard | **File → New blank page** or the page icon beside the document tabs. Each page opens in a separate tab with the brush ready. |
+| Write and draw | Choose an ink color in the Inspector. Draw with **Brush**, click with **Text** to type, or drag with **Shapes** or **Arrow**. |
+| Clear a whiteboard | **Edit → Restore original** returns the page to its original size and clears all edits. **Undo** brings them back. |
 | Show or hide the toolbar | The button to the left of the document tabs |
 | Resize the desktop panels | Drag the toolbar’s right edge or the Inspector’s left edge. A wider toolbar fits more columns of tools. |
 | Prepare an image for sharing | Crop, resize, annotation, redaction, and image export |
