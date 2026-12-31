@@ -124,6 +124,7 @@ type Props = {
   setMask: (mask: string) => void;
   text: string;
   setText: (text: string) => void;
+  editingText?: Mark;
   selected: string[];
   select: (id: string, add?: boolean) => void;
   sample?: Sample;
@@ -252,6 +253,7 @@ export function Inspector(p: Props) {
   const previewSetting = (label: string, fn: (edit: Edit) => Edit) =>
     p.draft(label, fn);
   const mark = edit?.marks.find((mark) => p.selected.includes(mark.id));
+  const isText = p.tool === "text" || mark?.kind === "text";
   const update = (patch: Partial<Mark>) =>
     change("Updated layer", (e) => ({
       ...e,
@@ -1241,18 +1243,18 @@ export function Inspector(p: Props) {
                     )}
                   </>
                 )}
-                {(p.tool === "text" || mark?.kind === "text") && (
+                {isText && (
                   <>
                     <Field label="Text content">
                       <textarea
                         rows={3}
-                        value={
-                          mark?.kind === "text" ? (mark.text ?? "") : p.text
-                        }
+                        placeholder="Click the canvas to type"
+                        disabled={mark?.locked}
+                        value={p.editingText?.text ?? (mark?.kind === "text" ? (mark.text ?? "") : p.text)}
                         onChange={(e) => {
-                          p.setText(e.target.value);
                           if (mark?.kind === "text")
                             update({ text: e.target.value });
+                          else p.setText(e.target.value);
                         }}
                       />
                     </Field>
@@ -1375,13 +1377,15 @@ export function Inspector(p: Props) {
                     )}
                   </>
                 )}
-                <NumberField
-                  label="Stroke width"
-                  min={1}
-                  max={240}
-                  value={p.brush.width}
-                  onChange={(width) => changeBrush({ width })}
-                />
+                {!isText && (
+                  <NumberField
+                    label="Stroke width"
+                    min={1}
+                    max={240}
+                    value={p.brush.width}
+                    onChange={(width) => changeBrush({ width })}
+                  />
+                )}
                 <NumberField
                   label="Opacity"
                   min={0}
@@ -1389,11 +1393,13 @@ export function Inspector(p: Props) {
                   value={p.brush.opacity}
                   onChange={(opacity) => changeBrush({ opacity })}
                 />
-                <Check
-                  label="Dashed stroke"
-                  checked={p.brush.dashed}
-                  onChange={(dashed) => changeBrush({ dashed })}
-                />
+                {!isText && (
+                  <Check
+                    label="Dashed stroke"
+                    checked={p.brush.dashed}
+                    onChange={(dashed) => changeBrush({ dashed })}
+                  />
+                )}
                 {mark && !mark.locked && (
                   <Button
                     icon={Trash2}

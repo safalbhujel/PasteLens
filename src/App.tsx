@@ -26,7 +26,7 @@ const tools = [
 ]
 const toolKeys: Record<string, string> = { move: 'h', crop: 'c', transform: 'r', brush: 'b', text: 't', eyedropper: 'i', eraser: 'e' }
 type InstallEvent = Event & { prompt: () => Promise<void> }
-type DialogName = 'export' | 'settings' | 'shortcuts' | 'commands' | 'url' | 'batch' | 'compose' | 'close' | 'rename' | 'watermark' | 'text' | 'recent' | ''
+type DialogName = 'export' | 'settings' | 'shortcuts' | 'commands' | 'url' | 'batch' | 'compose' | 'close' | 'rename' | 'watermark' | 'recent' | ''
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback
 export function App() {
@@ -41,7 +41,7 @@ export function App() {
   const [position, setPosition] = useState<Point>(), [sample, setSample] = useState<Sample>(), [colors, setColors] = useState<Sample[]>([])
   const [loading, setLoading] = useState(false), [dragging, setDragging] = useState(false), [mobilePanel, setMobilePanel] = useState(false), [install, setInstall] = useState<InstallEvent>()
   const [value, setValue] = useState(''), [closing, setClosing] = useState<string[]>([]), [closed, setClosed] = useState<DocumentModel[]>([]), [dark, setDark] = useState(true)
-  const [pendingText, setPendingText] = useState<Mark>(), [fullscreen, setFullscreen] = useState(false)
+  const [editingText, setEditingText] = useState<Mark>(), [fullscreen, setFullscreen] = useState(false)
   const [windowWidth, setWindowWidth] = useState(window.innerWidth)
   const clipboardTabFocus = useRef<string>(undefined)
   const file = useRef<HTMLInputElement>(null), layerFile = useRef<HTMLInputElement>(null), api = useRef<ViewApi>(undefined), app = useRef<HTMLDivElement>(null)
@@ -61,7 +61,7 @@ export function App() {
 
   const newDraft = (label: string, fn: (edit: Edit) => Edit) => { if (!doc) return; const next = { id: doc.id, label, edit: fn(draftRef.current?.id === doc.id ? draftRef.current.edit : editOf(doc)) }; draftRef.current = next; setDraft(next) }
   const commit = () => { const pending = draftRef.current; if (pending && useStudio.getState().active === pending.id) store.edit(pending.label, () => pending.edit); draftRef.current = undefined; setDraft(undefined) }
-  const resetInteraction = () => { draftRef.current = undefined; setDraft(undefined); setSelected([]); setCompare('off'); setPosition(undefined); setSample(undefined); setCrop(null); setTool('move') }
+  const resetInteraction = () => { draftRef.current = undefined; setDraft(undefined); setEditingText(undefined); setText(''); setSelected([]); setCompare('off'); setPosition(undefined); setSample(undefined); setCrop(null); setTool('move') }
   const activate = (id: string) => { if (id !== active) { commit(); resetInteraction(); store.setActive(id) } }
   const setView = (next: View) => { setViews(old => ({ ...old, [active]: next })); if (!next.fit) setZoomText(String(Math.round(next.zoom * 100))) }
   const fit = (mode?: 'width' | 'height' | 'actual') => api.current?.fit(mode)
@@ -177,7 +177,6 @@ export function App() {
       setTool('brush')
       setShape('brush')
       setBrush(whiteboardBrush)
-      setText('')
       setMobilePanel(false)
     } catch (error) {
       toast.error(message(error, 'The blank page could not be created.'))
@@ -193,7 +192,7 @@ export function App() {
   }
   const show = (which: DialogName, field = '') => { commit(); setValue(field); setDialog(which) }
   const switchTool = (name: string) => {
-    commit(); setTool(name); setSelected([]); setCompare('off'); setMobilePanel(name !== 'move')
+    commit(); setTool(name); setSelected([]); setCompare('off'); setMobilePanel(name !== 'move' && name !== 'text')
     if (!settings.right && name !== 'move') store.prefs({ right: true })
     if (doc && name === 'crop' && !crop) { const d = dimensions(doc); setCrop({ x: 0, y: 0, ...d }) }
     if (name === 'shapes') setShape('rect')
@@ -206,21 +205,33 @@ export function App() {
     const mark = edit?.marks.find(m => m.id === id), group = mark?.group
     const list = group ? edit?.marks.filter(m => m.group === group).map(m => m.id) ?? [id] : [id]
     setSelected(old => !id ? [] : add ? (old.includes(id) ? old.filter(x => !list.includes(x)) : [...new Set([...old, ...list])]) : list)
-    if (mark) { setBrush(mark.style); if (mark.text) setText(mark.text) }
+    if (mark) setBrush(mark.style)
   }
-  function markFor(points: Point[]): Mark {
+  function markFor(start: Point): Mark {
     const kind = tool === 'shapes' || tool === 'arrow' || tool === 'brush' ? shape : tool === 'censor' ? censor : tool
-    const start = points[0], last = points.at(-1) ?? start
     const style = tool === 'highlighter' ? { ...brush, width: Math.max(12, brush.width * 2), opacity: Math.min(brush.opacity, 38) } : shape === 'pencil' && tool === 'brush' ? { ...brush, width: Math.max(1, brush.width / 2), opacity: Math.min(brush.opacity, 75) } : brush
-    let extent = ['brush', 'pencil', 'marker', 'highlighter'].includes(kind) || tool === 'censor' && mask === 'freehand' ? points : [start, last]
-    if (kind === 'circle') { const edge = Math.max(Math.abs(last.x - start.x), Math.abs(last.y - start.y)); extent = [start, { x: start.x + edge * Math.sign(last.x - start.x || 1), y: start.y + edge * Math.sign(last.y - start.y || 1) }] }
-    if (kind === 'text' || kind === 'number') extent = [start, { x: start.x + Math.max(last.x - start.x, style.fontSize * Math.max(2, text.length * .6)), y: start.y + Math.max(last.y - start.y, style.fontSize * 1.2) }]
-    return { id: crypto.randomUUID(), kind, points: extent, style, text: tool === 'censor' ? mask : kind === 'number' ? String((edit?.marks.filter(m => m.kind === 'number').length ?? 0) + 1) : kind === 'text' ? text : undefined }
+    const label = tool === 'censor' ? mask : kind === 'number' ? String((edit?.marks.filter(m => m.kind === 'number').length ?? 0) + 1) : kind === 'text' ? text : undefined
+    return { id: crypto.randomUUID(), kind, points: [start], style, text: label }
   }
   const addMark = (mark: Mark) => {
-    if (mark.kind === 'text' && !mark.text?.trim()) { setPendingText(mark); show('text'); return }
     if (mark.points.length < 2 && !['brush', 'highlighter', 'pencil', 'marker'].includes(mark.kind)) return
     store.edit('Added ' + mark.kind, e => ({ ...e, marks: [...e.marks, mark] }))
+  }
+  function finishText(cancel = false) {
+    if (!editingText) return
+    setEditingText(undefined)
+    setText('')
+    if (cancel) return
+    const original = edit?.marks.find(m => m.id === editingText.id)
+    if (!editingText.text?.trim()) {
+      if (original) removeMarks([original.id])
+      return
+    }
+    if (!original) addMark(editingText)
+    else if (original.text !== editingText.text || original.matrix !== editingText.matrix) {
+      store.edit('Edited text', e => ({ ...e, marks: e.marks.map(m => m.id === original.id ? editingText : m) }))
+    }
+    setSelected([editingText.id])
   }
   const removeMarks = (ids = selected) => {
     store.edit('Deleted layers', e => {
@@ -406,6 +417,7 @@ export function App() {
                 key={t.id}
                 className={`tool ${t.id === tool ? 'active' : ''} ${[2, 5, 7, 13, 15].includes(i) ? 'tool-section' : ''}`}
                 aria-label={t.name + ' tool'}
+                disabled={loading}
                 title={t.name + (toolKeys[t.id] ? ' (' + (settings.shortcutKeys[t.id] ?? toolKeys[t.id]).toUpperCase() + ')' : '')}
                 aria-pressed={t.id === tool}
                 onClick={() => switchTool(t.id)}
@@ -418,7 +430,7 @@ export function App() {
         {toolbar.divider}
       </>}
       <main className={`workspace bg-${settings.background} ${dragging ? 'dropping' : ''} ${doc ? 'has-image' : ''}`} aria-label="Image workspace" onDragEnter={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); pointerDrag.current++; setDragging(true) } }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }} onDragLeave={() => { pointerDrag.current = Math.max(0, pointerDrag.current - 1); if (!pointerDrag.current) setDragging(false) }} onDrop={e => { e.preventDefault(); pointerDrag.current = 0; setDragging(false); void importFiles([...e.dataTransfer.files]) }}>
-        {doc && edit ? <Viewport key={doc.id} doc={doc} edit={edit} settings={settings} tool={tool} view={view} setView={setView} api={value => { api.current = value; const stage = app.current?.querySelector<HTMLElement>('[data-zoom]'); if (stage) setZoomText(String(Math.round(Number(stage.dataset.zoom) * 100))) }} crop={crop} setCrop={setCrop} ratio={ratioName === 'Custom' ? customRatio : ratios[ratioName] === -1 ? dimensions(doc, edit).width / dimensions(doc, edit).height : ratios[ratioName] ?? 0} cropShape={cropShape} drawing={markFor} add={addMark} select={select} selected={selected} move={moveMark} erase={id => removeMarks([id])} inspect={inspect} compare={compare} split={split} divider={setSplit} cancel={cancel} fail={msg => toast.error(msg)} /> : (
+        {doc && edit ? <Viewport key={doc.id} doc={doc} edit={edit} settings={settings} tool={tool} view={view} setView={setView} api={value => { api.current = value; const stage = app.current?.querySelector<HTMLElement>('[data-zoom]'); if (stage) setZoomText(String(Math.round(Number(stage.dataset.zoom) * 100))) }} crop={crop} setCrop={setCrop} ratio={ratioName === 'Custom' ? customRatio : ratios[ratioName] === -1 ? dimensions(doc, edit).width / dimensions(doc, edit).height : ratios[ratioName] ?? 0} cropShape={cropShape} drawing={markFor} editingText={editingText} editText={setEditingText} finishText={finishText} add={addMark} select={select} selected={selected} move={moveMark} erase={id => removeMarks([id])} inspect={inspect} compare={compare} split={split} divider={setSplit} cancel={cancel} fail={msg => toast.error(msg)} /> : (
           <section className="empty-workspace" aria-labelledby="workspace-title">
             <div className="import-panel">
               <h1 id="workspace-title">Paste. <span>Zoom. Edit.</span></h1>
@@ -445,7 +457,7 @@ export function App() {
       </main>
       {settings.right && <>
         {inspector.divider}
-        <Inspector doc={doc} edit={edit} tool={tool} crop={crop} setCrop={setCrop} ratioName={ratioName} setRatio={setRatio} customRatio={customRatio} setCustomRatio={setCustomRatio} cropShape={cropShape} setCropShape={setCropShape} brush={brush} setBrush={setBrush} shape={shape} setShape={setShape} censor={censor} setCensor={setCensor} mask={mask} setMask={setMask} text={text} setText={setText} selected={selected} select={select} sample={sample} colors={colors} draft={newDraft} commit={commit} view={api.current} shortcuts={() => show('shortcuts')} close={() => { store.prefs({ right: false }); setMobilePanel(false) }} addLayer={() => layerFile.current?.click()} watermark={() => show('watermark')} flatten={() => void flatten()} recentCount={closed.length} goRecent={() => show('recent')} />
+        <Inspector doc={doc} edit={edit} tool={tool} crop={crop} setCrop={setCrop} ratioName={ratioName} setRatio={setRatio} customRatio={customRatio} setCustomRatio={setCustomRatio} cropShape={cropShape} setCropShape={setCropShape} brush={brush} setBrush={setBrush} shape={shape} setShape={setShape} censor={censor} setCensor={setCensor} mask={mask} setMask={setMask} text={text} setText={setText} editingText={editingText} selected={selected} select={select} sample={sample} colors={colors} draft={newDraft} commit={commit} view={api.current} shortcuts={() => show('shortcuts')} close={() => { store.prefs({ right: false }); setMobilePanel(false) }} addLayer={() => layerFile.current?.click()} watermark={() => show('watermark')} flatten={() => void flatten()} recentCount={closed.length} goRecent={() => show('recent')} />
       </>}
     </div>
     {settings.status && <footer className="status"><div><span className="status-dot" />{doc ? doc.name : 'Ready'}{doc && docSize && <><span className="status-separator" /><span>{docSize.width} × {docSize.height} px</span>{(docSize.width !== doc.size.width || docSize.height !== doc.size.height) && <span className="status-original">Original {doc.size.width} × {doc.size.height}</span>}<span className="status-size">{fileSize(doc.blob.size)}</span></>}</div><div>{position && <span>{position.x}, {position.y}</span>}{sample && tool === 'eyedropper' && <span>{sample.hex}</span>}{doc ? <span>{zoomText}%</span> : <span className="local-status"><ShieldCheck size={13} /> Local processing</span>}<button aria-label="Keyboard shortcuts" onClick={() => show('shortcuts')}><Keyboard size={15} /></button></div></footer>}
@@ -456,6 +468,6 @@ export function App() {
     {(dialog === 'batch' || dialog === 'compose') && <ProductivityDialog mode={dialog} docs={docs} close={() => setDialog('')} add={item => { resetInteraction(); store.add([item]) }} />}
     {dialog === 'close' && <Modal title="Close edited images?" open onClose={() => setDialog('')}><p className="muted modal-copy">These documents have edits that haven’t been exported or saved as a project.</p><footer><Button onClick={() => setDialog('')}>Keep editing</Button><Button className="primary" onClick={() => closeDocs(closing, true)}>Close documents</Button></footer></Modal>}
     {dialog === 'recent' && <Modal title="Recent documents" open onClose={() => setDialog('')}><div className="search-list">{closed.length ? closed.map(item => <div key={item.id}><button onClick={() => { store.add([item]); setClosed(old => old.filter(d => d.id !== item.id)); setDialog('') }}>{item.name}</button><Button icon={X} aria-label={'Forget ' + item.name} onClick={() => setClosed(old => old.filter(d => d.id !== item.id))} /></div>) : <p className="muted">Recently closed images will appear here during this session.</p>}</div><footer><Button disabled={!closed.length} onClick={() => setClosed([])}>Clear recent history</Button></footer></Modal>}
-    {(['rename', 'url', 'watermark', 'text'] as DialogName[]).includes(dialog) && <Modal title={dialog === 'url' ? 'Open image URL' : dialog === 'rename' ? 'Rename document' : dialog === 'watermark' ? 'Add watermark' : 'Add text'} open onClose={() => setDialog('')}><form className="dialog-fields" onSubmit={e => { e.preventDefault(); const next = value.trim(); if (!next) return; if (dialog === 'url') { void importURL(next); return } if (dialog === 'rename' && doc) store.change(doc.id, d => ({ ...d, name: next })); if (dialog === 'text' && pendingText) addMark({ ...pendingText, text: next }); if (dialog === 'watermark' && doc) { const size = dimensions(doc); addMark({ id: crypto.randomUUID(), kind: 'text', name: 'Watermark', text: next, style: { ...defaultBrush, color: '#ffffff', background: '#21212b', opacity: 72, align: 'right', fontSize: Math.max(12, Math.round(size.width * .03)) }, points: [{ x: 10, y: size.height - Math.max(28, size.width * .055) }, { x: size.width - 12, y: size.height - 5 }] }) } setDialog('') }}><Field label={dialog === 'url' ? 'Image URL' : dialog === 'rename' ? 'Document name' : 'Text'}>{dialog === 'text' ? <textarea autoFocus rows={4} value={value} onChange={e => setValue(e.target.value)} /> : <input autoFocus value={value} onChange={e => setValue(e.target.value)} placeholder={dialog === 'url' ? 'https://example.com/image.png' : undefined} />}</Field>{dialog === 'url' && <p className="muted">The image host must allow browser access. Image data URLs work offline.</p>}<footer><Button onClick={() => setDialog('')}>Cancel</Button><Button type="submit" className="primary" disabled={!value.trim() || loading}>{dialog === 'url' ? 'Open image' : dialog === 'rename' ? 'Rename' : 'Add to image'}</Button></footer></form></Modal>}
+    {(['rename', 'url', 'watermark'] as DialogName[]).includes(dialog) && <Modal title={dialog === 'url' ? 'Open image URL' : dialog === 'rename' ? 'Rename document' : 'Add watermark'} open onClose={() => setDialog('')}><form className="dialog-fields" onSubmit={e => { e.preventDefault(); const next = value.trim(); if (!next) return; if (dialog === 'url') { void importURL(next); return } if (dialog === 'rename' && doc) store.change(doc.id, d => ({ ...d, name: next })); if (dialog === 'watermark' && doc) { const size = dimensions(doc); addMark({ id: crypto.randomUUID(), kind: 'text', name: 'Watermark', text: next, style: { ...defaultBrush, color: '#ffffff', background: '#21212b', opacity: 72, align: 'right', fontSize: Math.max(12, Math.round(size.width * .03)) }, points: [{ x: 10, y: size.height - Math.max(28, size.width * .055) }, { x: size.width - 12, y: size.height - 5 }] }) } setDialog('') }}><Field label={dialog === 'url' ? 'Image URL' : dialog === 'rename' ? 'Document name' : 'Text'}><input autoFocus value={value} onChange={e => setValue(e.target.value)} placeholder={dialog === 'url' ? 'https://example.com/image.png' : undefined} /></Field>{dialog === 'url' && <p className="muted">The image host must allow browser access. Image data URLs work offline.</p>}<footer><Button onClick={() => setDialog('')}>Cancel</Button><Button type="submit" className="primary" disabled={!value.trim() || loading}>{dialog === 'url' ? 'Open image' : dialog === 'rename' ? 'Rename' : 'Add to image'}</Button></footer></form></Modal>}
   </div>
 }

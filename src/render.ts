@@ -33,28 +33,34 @@ function pointBounds(mark: Mark) {
     height: Math.max(1, Math.max(...ys) - y),
   };
 }
-const textFont = (style: Mark["style"]) =>
+export const textFont = (style: Mark["style"]) =>
   `${style.italic ? "italic " : ""}${style.weight} ${style.fontSize}px "${style.font}"`;
 let textMeasure: CanvasRenderingContext2D | undefined;
-export function markBounds(mark: Mark) {
+export function markBounds(mark: Mark, minWidth = 1) {
   const box = pointBounds(mark);
-  if (mark.kind !== "text" || !mark.text) return box;
+  if (mark.kind !== "text") return box;
   // A click can place text before its content is known. Select the visible
   // lines while preserving the original box as the alignment anchor.
   const ctx = (textMeasure ??= context(canvas(1, 1)));
   ctx.font = textFont(mark.style);
-  const lines = mark.text.split("\n");
+  ctx.textBaseline = "top";
+  const lines = (mark.text ?? "").split("\n");
   const width = lines.reduce(
     (max, line) => Math.max(max, ctx.measureText(line).width),
-    1,
+    minWidth,
   );
   const { align, fontSize } = mark.style;
+  // A CSS line centers the font box. Canvas "top" instead uses the top of the em square.
+  const { fontBoundingBoxAscent: above, fontBoundingBoxDescent: below } =
+    ctx.measureText("M");
+  const lineHeight = fontSize * 1.2;
+  const leading = (lineHeight - above - below) / 2;
   const anchor = align === "center" ? 0.5 : align === "right" ? 1 : 0;
   return {
     x: box.x + (box.width - width) * anchor,
-    y: box.y,
+    y: box.y - above - leading,
     width,
-    height: lines.length * fontSize * 1.2,
+    height: lines.length * lineHeight,
   };
 }
 const images = new Map<string, Promise<HTMLImageElement>>();

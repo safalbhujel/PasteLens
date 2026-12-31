@@ -817,6 +817,55 @@ kbd {
 .crosshair {
   cursor: crosshair;
 }
+.text-tool {
+  cursor: text;
+}
+.text-editor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  cursor: move;
+  touch-action: none;
+  transform-origin: top left;
+}
+.text-editor::before {
+  content: "";
+  position: absolute;
+  inset: -11px;
+  outline: 1.5px solid #1473e6;
+  outline-offset: -6px;
+  border-radius: 8px;
+}
+.text-grip {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  color: white;
+  background: #115ec1;
+  border-radius: 6px 6px 0 0;
+  width: 32px;
+  height: 24px;
+  user-select: none;
+}
+.text-editor textarea {
+  position: absolute;
+  inset: 0;
+  transform-origin: top left;
+  resize: none;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  outline: none;
+  cursor: text;
+  user-select: text;
+}
+.text-editor textarea::selection {
+  background: #448aff55;
+}
 .canvas-surface[aria-hidden] {
   pointer-events: none;
 }

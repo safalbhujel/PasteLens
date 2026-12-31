@@ -23,7 +23,9 @@
 | --- | --- |
 | Read a detail in a screenshot | Cursor-centered zoom, the pixel grid, rulers, or the eyedropper |
 | Start another whiteboard | **File → New blank page** or the page icon beside the document tabs. Each page opens in a separate tab with the brush ready. |
-| Write and draw | Choose an ink color in the Inspector. Draw with **Brush**, click with **Text** to type, or drag with **Shapes** or **Arrow**. |
+| Write and edit text | Choose **Text** and click to type on the canvas. Click outside to finish. Click a label with **Text** or double-click it with **Move** to edit it again. |
+| Move text | Drag a label with **Text** or **Move**. While typing, drag the blue handle or the edge of the box. |
+| Draw and add shapes | Choose an ink color in the Inspector. Draw with **Brush**. With **Shapes** or **Arrow**, click for a default size or drag to set the size. Hold Shift to keep equal proportions or snap a line to 45° increments. |
 | Clear a whiteboard | **Edit → Restore original** returns the page to its original size and clears all edits. **Undo** brings them back. |
 | Show or hide the toolbar | The button to the left of the document tabs |
 | Resize the desktop panels | Drag the toolbar’s right edge or the Inspector’s left edge. A wider toolbar fits more columns of tools. |
@@ -51,6 +53,8 @@ Use <kbd>⌘</kbd> in place of <kbd>Ctrl</kbd> on macOS.
 | Space + drag / middle-button drag | Pan |
 | H / C / R | Move, crop, or transform |
 | B / T / I / E | Brush, text, eyedropper, or eraser |
+| Enter | Edit selected text in the viewport, or start a new line while typing |
+| Ctrl+Enter / Esc | Finish or cancel an on-canvas text edit |
 | Arrow keys / Shift + arrow | Move selected layers by 1 or 10 pixels |
 | ← / → on a panel divider | Move the toolbar or Inspector divider left or right |
 | Home / End on a panel divider | Set the panel to its minimum or maximum width |

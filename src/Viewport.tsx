@@ -9,10 +9,10 @@ import type { Canvas as FabricInstance } from "fabric";
 import {
   clamp,
   dimensions,
-  editOf,
   identity,
   outputSize,
   transformPoint,
+  multiply,
   zoomAt,
   type Box,
   type DocumentModel,
@@ -20,8 +20,10 @@ import {
   type Mark,
   type Point,
   type Settings,
+  type Size,
 } from "./model";
-import { canvas, drawMark, markBounds, render } from "./render";
+import { drawMark, markBounds, render } from "./render";
+import { TextEditor } from "./TextEditor";
 
 export type View = { zoom: number; x: number; y: number; fit: boolean };
 export type Compare = "off" | "split" | "side" | "stack" | "original";
@@ -42,7 +44,10 @@ type Props = {
   setCrop: (box: Box) => void;
   ratio: number;
   cropShape: string;
-  drawing: (points: Point[]) => Mark;
+  drawing: (start: Point) => Mark;
+  editingText?: Mark;
+  editText: (mark: Mark) => void;
+  finishText: (cancel?: boolean) => void;
   add: (mark: Mark) => void;
   select: (id: string, add?: boolean) => void;
   selected: string[];
@@ -62,8 +67,7 @@ type Drag = {
   view: View;
   box?: Box;
   handle?: string;
-  id?: string;
-  matrix?: Mark["matrix"];
+  mark?: Mark;
 };
 const drawingTools = [
   "brush",
@@ -73,6 +77,58 @@ const drawingTools = [
   "arrow",
   "censor",
 ];
+const canPreview = (mark: Mark) =>
+  !["blur", "pixelate", "mosaic", "image"].includes(mark.kind);
+
+function shapePoints(
+  kind: string,
+  start: Point,
+  end: Point,
+  zoom: number,
+  image: Size,
+  constrain: boolean,
+): Point[] {
+  const line = ["line", "arrow", "double arrow"].includes(kind);
+  const dx = end.x - start.x,
+    dy = end.y - start.y;
+  const length = Math.hypot(dx, dy);
+  if (length * zoom < 3) {
+    const w = Math.min(96 / zoom, image.width * 0.6);
+    const h = line
+      ? 0
+      : Math.min(w * (kind === "circle" ? 1 : 0.7), image.height * 0.6);
+    const width = kind === "circle" ? h : w;
+    const x = clamp(start.x - width / 2, 0, image.width - width);
+    const y = clamp(start.y - h / 2, 0, image.height - h);
+    return [
+      { x, y },
+      { x: x + width, y: y + h },
+    ];
+  }
+  if (constrain && line) {
+    const step = Math.PI / 4;
+    const angle = Math.round(Math.atan2(dy, dx) / step) * step;
+    return [
+      start,
+      {
+        x: start.x + Math.cos(angle) * length,
+        y: start.y + Math.sin(angle) * length,
+      },
+    ];
+  }
+  if (constrain || kind === "circle") {
+    const edge = Math.max(Math.abs(dx), Math.abs(dy));
+    return [
+      start,
+      {
+        x: start.x + edge * Math.sign(dx || 1),
+        y: start.y + edge * Math.sign(dy || 1),
+      },
+    ];
+  }
+  return [start, end];
+}
+
 export function Viewport(p: Props) {
   const stage = useRef<HTMLDivElement>(null),
     back = useRef<HTMLCanvasElement>(null),
@@ -87,13 +143,19 @@ export function Viewport(p: Props) {
     null,
   );
   const preview = useRef<HTMLCanvasElement | null>(null),
-    [renderVersion, rendered] = useState(0),
     spaces = useRef(false),
     drag = useRef<Drag | null>(null),
     marks = useRef<Mark | null>(null),
     pointers = useRef(new Map<number, Point>()),
     pinch = useRef<{ gap: number; center: Point; view: View } | null>(null);
-  const [moving, setMoving] = useState(false);
+  const [moving, setMoving] = useState(false),
+    [overText, setOverText] = useState(false),
+    [movingId, setMovingId] = useState<string>();
+  const liftedId = p.editingText?.id ?? movingId;
+  const lifted = liftedId && p.edit.marks.find((m) => m.id === liftedId);
+  const selected = p.edit.marks.find(
+    (mark) => p.selected.includes(mark.id) && !mark.hidden && !mark.locked,
+  );
   const size = outputSize(p.doc, p.edit),
     image = dimensions(p.doc, p.edit);
   const offset = {
@@ -117,6 +179,10 @@ export function Viewport(p: Props) {
   const origin = {
     x: center.x - (size.width * zoom) / 2,
     y: center.y - (size.height * zoom) / 2,
+  };
+  const imageOrigin = {
+    x: origin.x + offset.x * zoom,
+    y: origin.y + offset.y * zoom,
   };
   const live = useRef({ area, zoom, center, origin, offset, size });
   live.current = { area, zoom, center, origin, offset, size };
@@ -154,6 +220,10 @@ export function Viewport(p: Props) {
   }, []);
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && drag.current) {
+        cancelGesture();
+        return;
+      }
       if (
         e.code === "Space" &&
         !(
@@ -172,6 +242,7 @@ export function Viewport(p: Props) {
     };
     const reset = () => {
       spaces.current = false;
+      if (drag.current || pinch.current) cancelGesture();
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -187,11 +258,16 @@ export function Viewport(p: Props) {
     const timer = window.setTimeout(() => {
       if (valid) setBusy(true);
     }, 220);
-    render(p.doc, p.edit, Math.min(4096, Math.max(1250, 1400 * zoom)))
+    // Render the backdrop once per gesture. The active layer moves independently.
+    const edit = lifted
+      ? { ...p.edit, marks: p.edit.marks.filter((m) => m !== lifted) }
+      : p.edit;
+    render(p.doc, edit, Math.min(4096, Math.max(1250, 1400 * zoom)))
       .then((result) => {
         if (valid) {
           preview.current = result;
-          rendered((value) => value + 1);
+          if (!drag.current) marks.current = null;
+          schedule(true);
         }
       })
       .catch(() => {
@@ -206,7 +282,7 @@ export function Viewport(p: Props) {
       valid = false;
       clearTimeout(timer);
     };
-  }, [p.doc.id, p.edit, zoom >= 1.5]);
+  }, [p.doc.id, p.edit, lifted, zoom >= 1.5]);
   function at(screen: Point): Point {
     const { origin, zoom, offset } = live.current;
     return {
@@ -254,13 +330,21 @@ export function Viewport(p: Props) {
     node?.addEventListener("wheel", wheel, { passive: false });
     return () => node?.removeEventListener("wheel", wheel);
   }, []);
-  function schedule() {
-    cancelAnimationFrame(request.current);
-    request.current = requestAnimationFrame(paint);
+  const repaintBackground = useRef(false);
+  const latestPaint = useRef(paint);
+  latestPaint.current = paint;
+  function schedule(background = false) {
+    if (background) repaintBackground.current = true;
+    if (request.current) return;
+    request.current = requestAnimationFrame(() => {
+      request.current = 0;
+      latestPaint.current(repaintBackground.current);
+      repaintBackground.current = false;
+    });
   }
+  useEffect(() => () => cancelAnimationFrame(request.current), []);
   useEffect(() => {
-    schedule();
-    return () => cancelAnimationFrame(request.current);
+    schedule(true);
   }, [
     area,
     zoom,
@@ -269,11 +353,12 @@ export function Viewport(p: Props) {
     p.compare,
     p.split,
     p.selected,
+    p.tool,
+    liftedId,
     guide,
-    renderVersion,
     p.settings,
   ]);
-  function paint() {
+  function paint(background: boolean) {
     const node = back.current,
       top = overlay.current;
     if (!node || !top || !area.width || !area.height) return;
@@ -289,7 +374,7 @@ export function Viewport(p: Props) {
     const ctx = node.getContext("2d"),
       ui = top.getContext("2d");
     if (!ctx || !ui) return;
-    for (const c of [ctx, ui]) {
+    for (const c of background ? [ctx, ui] : [ui]) {
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, area.width, area.height);
       c.imageSmoothingEnabled = p.settings.smooth && zoom < 7;
@@ -367,7 +452,7 @@ export function Viewport(p: Props) {
         horizontal ? 2 : area.width,
         horizontal ? area.height : 2,
       );
-    } else result();
+    } else if (background) result();
     if (p.compare === "off" && p.settings.grid && zoom >= 8) {
       ui.strokeStyle = "#8887";
       ui.lineWidth = 1;
@@ -394,14 +479,38 @@ export function Viewport(p: Props) {
     }
     if (p.crop && p.tool === "crop" && p.compare === "off")
       drawCrop(ui, p.crop);
-    if (
-      marks.current &&
-      !["blur", "pixelate", "mosaic"].includes(marks.current.kind)
-    ) {
+    const draft = marks.current;
+    if (draft && canPreview(draft)) {
       ui.save();
-      ui.translate(origin.x + offset.x * zoom, origin.y + offset.y * zoom);
+      ui.translate(imageOrigin.x, imageOrigin.y);
       ui.scale(zoom, zoom);
-      void drawMark(ui, marks.current, top, dpr * zoom);
+      ui.beginPath();
+      ui.rect(0, 0, image.width, image.height);
+      ui.clip();
+      void drawMark(ui, draft, top, dpr * zoom);
+      ui.restore();
+    }
+    const outline = movingId ? draft : selected;
+    if (
+      outline &&
+      !p.editingText &&
+      p.compare === "off" &&
+      (movingId || (p.tool === "text" && outline.kind === "text"))
+    ) {
+      const box = markBounds(outline);
+      ui.save();
+      ui.translate(imageOrigin.x, imageOrigin.y);
+      ui.scale(zoom, zoom);
+      ui.transform(...(outline.matrix ?? identity));
+      ui.strokeStyle = "#1473e6";
+      ui.lineWidth = 1.5 / zoom;
+      const pad = 4 / zoom;
+      ui.strokeRect(
+        box.x - pad,
+        box.y - pad,
+        box.width + 2 * pad,
+        box.height + 2 * pad,
+      );
       ui.restore();
     }
     if (p.settings.rulers) {
@@ -436,7 +545,7 @@ export function Viewport(p: Props) {
       else ui.fillRect(0, guide.value, area.width, 1);
     }
     const map = mini.current?.getContext("2d");
-    if (edited && map && mini.current) {
+    if (background && edited && map && mini.current) {
       const { width, height } = mini.current,
         scale = Math.min(width / size.width, height / size.height),
         mx = (width - size.width * scale) / 2,
@@ -492,14 +601,13 @@ export function Viewport(p: Props) {
     ])
       ui.fillRect(x + w * fx - 4, y + h * fy - 4, 8, 8);
   }
-  const selected = p.edit.marks.find(
-    (mark) => p.selected.includes(mark.id) && !mark.hidden && !mark.locked,
-  );
+  const fabric = useRef<FabricInstance | undefined>(undefined);
   useEffect(() => {
     const node = fabricNode.current;
     if (
       !node ||
       !selected ||
+      p.editingText ||
       p.tool !== "move" ||
       p.compare !== "off" ||
       p.selected.length !== 1
@@ -525,7 +633,7 @@ export function Viewport(p: Props) {
       viewTop > area.height
     )
       return;
-    const margin = 30,
+    const margin = 56,
       fw = Math.min(3200, Math.max(64, w * zoom + margin * 2)),
       fh = Math.min(3200, Math.max(64, h * zoom + margin * 2));
     let canceled = false,
@@ -539,7 +647,9 @@ export function Viewport(p: Props) {
           selection: false,
           enableRetinaScaling: false,
           allowTouchScrolling: false,
+          enablePointerEvents: true,
         }));
+        fabric.current = editor;
         const shape = new FabricRect({
           originX: "left",
           originY: "top",
@@ -549,8 +659,12 @@ export function Viewport(p: Props) {
           height: h * zoom,
           fill: "rgba(0,0,0,0)",
           strokeWidth: 0,
-          borderColor: "#00e80f",
-          cornerColor: "#1fc9cd",
+          padding: 5,
+          borderColor: "#1473e6",
+          cornerColor: "#1473e6",
+          cornerStrokeColor: "#fff",
+          cornerSize: 9,
+          touchCornerSize: 18,
           cornerStyle: "circle",
           transparentCorners: false,
         });
@@ -588,10 +702,12 @@ export function Viewport(p: Props) {
       .catch(() => latest.current.fail("Layer controls could not be loaded."));
     return () => {
       canceled = true;
+      fabric.current = undefined;
       if (instance) void instance.dispose();
     };
   }, [
     selected,
+    p.editingText?.id,
     p.tool,
     p.compare,
     p.selected.length,
@@ -603,13 +719,17 @@ export function Viewport(p: Props) {
     offset.x,
     offset.y,
   ]);
-  function hit(point: Point) {
-    return [...p.edit.marks].reverse().find((mark) => {
-      if (mark.hidden || mark.locked) return false;
+  function hit(point: Point, textOnly = false) {
+    return p.edit.marks.findLast((mark) => {
+      if (mark.hidden || mark.locked || (textOnly && mark.kind !== "text"))
+        return false;
       const bounds = markBounds(mark),
         matrix = new DOMMatrix(mark.matrix ?? identity).inverse();
       const local = matrix.transformPoint(point),
-        pad = Math.max(7 / zoom, mark.style.width);
+        pad =
+          mark.kind === "text"
+            ? 8 / zoom
+            : Math.max(7 / zoom, mark.style.width);
       return (
         local.x >= bounds.x - pad &&
         local.x <= bounds.x + bounds.width + pad &&
@@ -619,16 +739,14 @@ export function Viewport(p: Props) {
     });
   }
   function down(e: ReactPointer<HTMLDivElement>) {
-    if (
-      e.target !== back.current &&
-      e.target !== overlay.current &&
-      e.target !== stage.current
-    )
-      return;
     const screen = local(e),
       point = at(screen);
     if (e.button !== 0 && e.button !== 1) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (p.editingText) {
+      stage.current?.focus({ preventScroll: true });
+      return;
+    }
+    stage.current?.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, screen);
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
@@ -639,6 +757,8 @@ export function Viewport(p: Props) {
       };
       marks.current = null;
       drag.current = null;
+      setMovingId(undefined);
+      schedule();
       return;
     }
     const action: Drag = {
@@ -697,19 +817,78 @@ export function Viewport(p: Props) {
     } else if (p.tool === "zoom") {
       zoomTo(zoom * (e.altKey ? 0.8 : 1.25), screen);
       return;
-    } else if (drawingTools.includes(p.tool)) {
-      action.kind = "draw";
-    } else if (p.tool === "move") {
-      const mark = hit(point);
-      p.select(mark?.id ?? "", e.shiftKey);
+    } else if (p.tool === "move" || p.tool === "text") {
+      const mark = hit(point, p.tool === "text");
+      p.select(mark?.id ?? "", p.tool === "move" && e.shiftKey);
       if (mark) {
         action.kind = "move";
-        action.id = mark.id;
-        action.matrix = mark.matrix;
-      }
+        action.mark = mark;
+      } else if (p.tool === "text") action.kind = "draw";
+    } else if (drawingTools.includes(p.tool)) {
+      action.kind = "draw";
+    }
+    if (action.kind === "draw") {
+      if (["text", "shapes", "arrow"].includes(p.tool) && !insideImage(point))
+        return;
+      action.mark = p.drawing(point);
     }
     drag.current = action;
     if (action.kind === "pan") setMoving(true);
+  }
+  function insideImage(point: Point) {
+    return (
+      point.x >= 0 &&
+      point.y >= 0 &&
+      point.x < image.width &&
+      point.y < image.height
+    );
+  }
+  function cancelGesture() {
+    pointers.current.clear();
+    pinch.current = null;
+    drag.current = null;
+    marks.current = null;
+    setMoving(false);
+    setMovingId(undefined);
+    schedule();
+  }
+  function drawing(mark: Mark, point: Point, shift: boolean): Mark {
+    const { kind, points, style } = mark,
+      start = points[0];
+    const mask = ["redact", "blur", "pixelate", "mosaic"].includes(kind);
+    if (
+      ["brush", "pencil", "marker", "highlighter"].includes(kind) ||
+      (mask && mark.text === "freehand")
+    ) {
+      const last = points.at(-1)!;
+      if (last.x !== point.x || last.y !== point.y) points.push(point);
+      return mark;
+    }
+    if (kind === "number")
+      return {
+        ...mark,
+        points: [
+          start,
+          { x: start.x + style.fontSize, y: start.y + style.fontSize * 1.2 },
+        ],
+      };
+    if (kind === "text" || mask) return { ...mark, points: [start, point] };
+    return {
+      ...mark,
+      points: shapePoints(kind, start, point, zoom, image, shift),
+    };
+  }
+  function moved(action: Drag, screen: Point) {
+    const dx = screen.x - action.start.x,
+      dy = screen.y - action.start.y;
+    if (!action.mark || Math.hypot(dx, dy) < 3) return;
+    return {
+      ...action.mark,
+      matrix: multiply(
+        [1, 0, 0, 1, dx / zoom, dy / zoom],
+        action.mark.matrix ?? identity,
+      ),
+    };
   }
   function move(e: ReactPointer<HTMLDivElement>) {
     const screen = local(e),
@@ -747,6 +926,8 @@ export function Viewport(p: Props) {
       return;
     }
     const action = drag.current;
+    if (p.tool === "text" && !p.editingText && !action)
+      setOverText(Boolean(hit(point, true)));
     if (!action) return;
     const dx = screen.x - action.start.x,
       dy = screen.y - action.start.y;
@@ -764,11 +945,23 @@ export function Viewport(p: Props) {
           ? { axis: "x", value: screen.x }
           : { axis: "y", value: screen.y },
       );
-    if (action.kind === "draw") {
-      if (["brush", "highlighter", "censor"].includes(p.tool))
-        action.points.push(point);
-      else action.points = [action.points[0], point];
-      marks.current = p.drawing(action.points);
+    if (action.kind === "draw" && action.mark && action.mark.kind !== "text") {
+      const sizing = p.tool === "shapes" || p.tool === "arrow";
+      marks.current =
+        sizing && Math.hypot(dx, dy) < 3
+          ? null
+          : drawing(action.mark, point, e.shiftKey);
+      schedule();
+    }
+    if (action.kind === "move") {
+      const next = moved(action, screen);
+      if (next && canPreview(next)) {
+        setMovingId(next.id);
+        marks.current = next;
+      } else {
+        setMovingId(undefined);
+        marks.current = null;
+      }
       schedule();
     }
     if (action.kind === "crop") {
@@ -814,35 +1007,48 @@ export function Viewport(p: Props) {
     }
   }
   function end(e: ReactPointer<HTMLDivElement>) {
-    pointers.current.delete(e.pointerId);
+    if (!pointers.current.delete(e.pointerId)) return;
     pinch.current = null;
     const action = drag.current;
     drag.current = null;
     setMoving(false);
+    setMovingId(undefined);
     marks.current = null;
     schedule();
     if (!action || e.type === "pointercancel") return;
-    if (action.kind === "draw") p.add(p.drawing(action.points));
-    if (action.kind === "move" && action.id) {
-      const point = local(e),
-        dx = (point.x - action.start.x) / zoom,
-        dy = (point.y - action.start.y) / zoom,
-        base = action.matrix ?? identity;
-      if (Math.abs(dx) + Math.abs(dy) > 1)
-        p.move(action.id, [
-          base[0],
-          base[1],
-          base[2],
-          base[3],
-          base[4] + dx,
-          base[5] + dy,
-        ]);
+    const screen = local(e);
+    if (action.kind === "draw" && action.mark) {
+      const mark = drawing(action.mark, at(screen), e.shiftKey);
+      if (mark.kind === "text") p.editText(mark);
+      else {
+        // Retain the final frame until the committed preview has rendered.
+        marks.current = mark;
+        p.add(mark);
+      }
     }
+    if (action.kind === "move" && action.mark) {
+      const next = moved(action, screen);
+      if (next) {
+        marks.current = next;
+        p.move(next.id, next.matrix);
+      } else if (p.tool === "text") p.editText(action.mark);
+    }
+  }
+  function cursor() {
+    if (moving || movingId) return "grabbing";
+    if (p.tool === "text") return overText ? "cursor-move" : "text-tool";
+    if (p.tool === "move") return "grab";
+    if (
+      drawingTools.includes(p.tool) ||
+      ["crop", "eyedropper", "zoom", "eraser"].includes(p.tool)
+    )
+      return "crosshair";
+    return "";
   }
   return (
     <div
       ref={stage}
-      className={`view-stage ${moving ? "grabbing" : p.tool === "move" ? "grab" : drawingTools.includes(p.tool) || ["crop", "eyedropper", "zoom", "eraser"].includes(p.tool) ? "crosshair" : ""}`}
+      className={`view-stage ${cursor()}`}
       data-testid="viewport"
       tabIndex={0}
       role="region"
@@ -850,22 +1056,89 @@ export function Viewport(p: Props) {
       data-zoom={zoom}
       data-origin-x={origin.x}
       data-origin-y={origin.y}
-      onPointerDown={down}
+      onPointerDown={(e) => {
+        if (
+          e.target === stage.current ||
+          e.target === back.current ||
+          e.target === overlay.current
+        )
+          down(e);
+      }}
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}
+      onKeyDown={(e) => {
+        if (
+          e.target === stage.current &&
+          e.key === "Enter" &&
+          selected?.kind === "text" &&
+          (p.tool === "move" || p.tool === "text") &&
+          p.compare === "off"
+        ) {
+          e.preventDefault();
+          p.editText(selected);
+        }
+      }}
       onDoubleClick={(e) => {
-        if (e.target === back.current || e.target === overlay.current)
-          zoomTo(zoom >= 1 ? 0.5 : 1, local(e));
+        if (p.editingText || drawingTools.includes(p.tool)) return;
+        const screen = local(e);
+        if (p.tool === "move" && p.compare === "off") {
+          const mark = hit(at(screen));
+          if (mark?.kind === "text") {
+            p.editText(mark);
+            return;
+          }
+        }
+        if (
+          e.target === back.current ||
+          e.target === overlay.current ||
+          e.target === stage.current
+        )
+          zoomTo(zoom >= 1 ? 0.5 : 1, screen);
       }}
     >
       <canvas ref={back} className="canvas-surface" aria-label="Image canvas" />
       <canvas ref={overlay} className="canvas-surface" aria-hidden="true" />
+      {p.editingText && (
+        <TextEditor
+          mark={p.editingText}
+          origin={imageOrigin}
+          zoom={zoom}
+          change={p.editText}
+          finish={p.finishText}
+        />
+      )}
       {selected &&
+        !p.editingText &&
         p.tool === "move" &&
         p.compare === "off" &&
         p.selected.length === 1 && (
-          <div className="fabric-handle" key={selected.id}>
+          <div
+            className="fabric-handle"
+            key={selected.id}
+            style={{ visibility: movingId ? "hidden" : "visible" }}
+            onPointerDownCapture={(e) => {
+              const editor = fabric.current;
+              if (
+                !editor ||
+                e.target !== editor.upperCanvasEl ||
+                !canPreview(selected)
+              )
+                return;
+              // Let Fabric handle resizing and rotation, and drag the body like any other layer.
+              if (
+                editor
+                  .getActiveObject()
+                  ?.findControl(
+                    editor.getViewportPoint(e.nativeEvent),
+                    e.pointerType === "touch",
+                  )
+              )
+                return;
+              e.stopPropagation();
+              down(e);
+            }}
+          >
             <canvas ref={fabricNode} />
           </div>
         )}
